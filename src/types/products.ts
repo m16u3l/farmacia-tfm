@@ -17,6 +17,9 @@ export interface Product {
   sale_control: SaleControl;
   // Umbral de bajo stock propio del producto; null = usar el global de configuración
   low_stock_threshold?: number | null;
+  // Días de anticipación de la alerta de vencimiento propios del producto; null =
+  // usar el global de configuración (el valor del lote tiene prioridad sobre este)
+  expiry_alert_days?: number | null;
   status: boolean;
   created_by?: number | null;
   created_at?: string;

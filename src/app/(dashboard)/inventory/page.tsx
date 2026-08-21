@@ -35,11 +35,14 @@ import InventoryIconOutlined from "@mui/icons-material/Inventory2Outlined";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import SearchIcon from "@mui/icons-material/Search";
 import VisibilityIcon from "@mui/icons-material/Visibility";
+import TuneIcon from "@mui/icons-material/Tune";
 import { Inventory, InventoryArea, InventoryFormData, Product, TransferReason } from "@/types";
 import { InventoryForm } from "@/components/inventory/InventoryForm";
 import { InventoryDetailDialog } from "@/components/inventory/InventoryDetailDialog";
 import { TransferDialog } from "@/components/inventory/TransferDialog";
+import { AlertThresholdsDialog } from "@/components/inventory/AlertThresholdsDialog";
 import { useInventory } from "@/hooks/useInventory";
+import { useProducts } from "@/hooks/useProducts";
 import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -79,6 +82,7 @@ function InventoryContent() {
   const [formData, setFormData] = useState<InventoryFormData>(EMPTY_FORM);
   const [transferItem, setTransferItem] = useState<Inventory | null>(null);
   const [detailItem, setDetailItem] = useState<Inventory | null>(null);
+  const [thresholdItem, setThresholdItem] = useState<Inventory | null>(null);
   const [showOutOfStock, setShowOutOfStock] = useState(false);
   const [searchText, setSearchText] = useState("");
   // Se puede llegar desde el mapa de /areas con el área ya elegida.
@@ -91,6 +95,7 @@ function InventoryContent() {
   });
 
   const { createInventoryItem, updateInventoryItem, deleteInventoryItem, transferInventoryItem } = useInventory();
+  const { updateProductAlerts } = useProducts();
   const { thresholds } = useConfiguracion();
   const { confirm, confirmDialog } = useConfirmDialog();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
@@ -196,6 +201,28 @@ function InventoryContent() {
     }
   };
 
+  // Los umbrales viven en products, pero cada fila de inventario los trae
+  // desnormalizados: hay que recargar para que las tres alertas se recalculen
+  // con el valor nuevo en todos los lotes del producto.
+  const handleSaveThresholds = async (data: {
+    low_stock_threshold: number | null;
+    expiry_alert_days: number | null;
+  }) => {
+    if (!thresholdItem) return;
+    try {
+      await updateProductAlerts(thresholdItem.product_id, data);
+      setThresholdItem(null);
+      await fetchInventory();
+      setSnackbar({ open: true, message: "Alertas del producto actualizadas", severity: "success" });
+    } catch (error) {
+      setSnackbar({
+        open: true,
+        message: `Error al actualizar las alertas: ${(error as Error).message}`,
+        severity: "error",
+      });
+    }
+  };
+
   const handleDelete = async (id: number) => {
     const confirmed = await confirm({
       title: "Eliminar lote de inventario",
@@ -293,7 +320,11 @@ function InventoryContent() {
   const isItemAboutToExpire = (item: Inventory) =>
     isAboutToExpire(
       item.expiry_date,
-      resolveExpiryAlertDays(item.expiry_alert_days, thresholds.expiry_alert_days)
+      resolveExpiryAlertDays(
+        item.expiry_alert_days,
+        item.product_expiry_alert_days,
+        thresholds.expiry_alert_days
+      )
     );
 
   const areaOptions = useMemo(() => buildAreaOptions(areas), [areas]);
@@ -372,13 +403,26 @@ function InventoryContent() {
                 <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
                   Lote: {item.batch_number || "N/A"} · {getItemLocation(item)}
                 </Typography>
-                <Box sx={{ display: "flex", justifyContent: "space-between", mt: 0.5 }}>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 0.5 }}>
                   <Typography variant="caption">
                     {item.expiry_date ? formatDate(item.expiry_date) : "-"}
                   </Typography>
-                  <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                    Cant: {item.quantity_available}
-                  </Typography>
+                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                      Cant: {item.quantity_available}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      title="Ajustar alertas de este producto"
+                      aria-label="Ajustar alertas de este producto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setThresholdItem(item);
+                      }}
+                    >
+                      <TuneIcon fontSize="small" />
+                    </IconButton>
+                  </Box>
                 </Box>
               </Box>
             ))}
@@ -399,6 +443,7 @@ function InventoryContent() {
                 <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Ubicación</TableCell>
                 <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Vencimiento</TableCell>
                 <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }} align="right">Cantidad</TableCell>
+                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }} align="right">Alertas</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -419,6 +464,19 @@ function InventoryContent() {
                   </TableCell>
                   <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }} align="right">
                     {item.quantity_available}
+                  </TableCell>
+                  <TableCell align="right" sx={{ py: 0 }}>
+                    <IconButton
+                      size="small"
+                      title="Ajustar alertas de este producto"
+                      aria-label="Ajustar alertas de este producto"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setThresholdItem(item);
+                      }}
+                    >
+                      <TuneIcon fontSize="small" />
+                    </IconButton>
                   </TableCell>
                 </TableRow>
               ))}
@@ -827,6 +885,10 @@ function InventoryContent() {
           setDetailItem(null);
           handleOpenTransfer(item);
         }}
+        onEditThresholds={(item) => {
+          setDetailItem(null);
+          setThresholdItem(item);
+        }}
       />
 
       <TransferDialog
@@ -835,6 +897,14 @@ function InventoryContent() {
         areas={areas}
         onClose={() => setTransferItem(null)}
         onSubmit={handleTransfer}
+      />
+
+      <AlertThresholdsDialog
+        open={!!thresholdItem}
+        item={thresholdItem}
+        thresholds={thresholds}
+        onClose={() => setThresholdItem(null)}
+        onSubmit={handleSaveThresholds}
       />
 
       <Snackbar

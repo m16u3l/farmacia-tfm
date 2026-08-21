@@ -22,10 +22,13 @@ export async function GET(request: NextRequest) {
        WHERE expiry_date IS NOT NULL AND expiry_date < CURRENT_DATE AND quantity_available > 0`
     ),
     pool.query(
-      `SELECT COUNT(*)::int AS count FROM inventory i
+      `SELECT COUNT(*)::int AS count
+       FROM inventory i
+       JOIN products p ON p.product_id = i.product_id
        WHERE i.expiry_date IS NOT NULL
          AND i.expiry_date >= CURRENT_DATE
-         AND i.expiry_date <= CURRENT_DATE + (COALESCE(i.expiry_alert_days, $1) || ' days')::interval
+         AND i.expiry_date <= CURRENT_DATE
+             + (COALESCE(i.expiry_alert_days, p.expiry_alert_days, $1) || ' days')::interval
          AND i.quantity_available > 0`,
       [expiry_alert_days]
     ),

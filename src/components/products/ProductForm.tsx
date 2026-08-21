@@ -238,6 +238,23 @@ export function ProductForm({
                 }
               />
             </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Días de alerta de vencimiento"
+                fullWidth
+                type="number"
+                inputProps={{ min: 0 }}
+                placeholder="Usar valor global"
+                helperText="Opcional. Vacío = usar el valor global de Configuración. Un lote puede tener el suyo propio."
+                value={formData.expiry_alert_days ?? ""}
+                onChange={(e) =>
+                  onChange(
+                    "expiry_alert_days",
+                    e.target.value === "" ? null : Number(e.target.value)
+                  )
+                }
+              />
+            </Grid>
             <Grid item xs={12}>
               <TextField
                 label="Instrucciones de dosificación"

@@ -97,7 +97,11 @@ export function AreaLotsDialog({ area, directLots, subtreeLots, onClose }: AreaL
   }, [lots, includeSubareas, areaId, search]);
 
   const renderAlerts = (lot: Inventory) => {
-    const expiryDays = resolveExpiryAlertDays(lot.expiry_alert_days, thresholds.expiry_alert_days);
+    const expiryDays = resolveExpiryAlertDays(
+      lot.expiry_alert_days,
+      lot.product_expiry_alert_days,
+      thresholds.expiry_alert_days
+    );
     const lowThreshold = resolveLowStockThreshold(
       lot.product_low_stock_threshold,
       thresholds.low_stock_threshold

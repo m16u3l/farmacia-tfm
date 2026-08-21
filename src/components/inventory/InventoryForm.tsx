@@ -122,7 +122,7 @@ export function InventoryForm({
                 fullWidth
                 inputProps={{ min: 0 }}
                 placeholder="Usar valor global"
-                helperText="Opcional. Vacío = usar los días configurados en Configuración."
+                helperText="Opcional, solo para este lote. Vacío = usar los días del producto y, en su defecto, los de Configuración."
                 value={formData.expiry_alert_days ?? ""}
                 onChange={(e) =>
                   onChange(

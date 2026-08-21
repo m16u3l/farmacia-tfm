@@ -38,7 +38,8 @@ export async function GET(
           i.batch_number,
           i.expiry_date,
           i.expiry_alert_days,
-          p.low_stock_threshold as product_low_stock_threshold
+          p.low_stock_threshold as product_low_stock_threshold,
+          p.expiry_alert_days as product_expiry_alert_days
         FROM inventory_validation_items vi
         LEFT JOIN inventory i ON vi.inventory_id = i.inventory_id
         LEFT JOIN products p ON i.product_id = p.product_id

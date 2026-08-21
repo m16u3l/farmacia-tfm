@@ -34,6 +34,7 @@ export async function GET() {
           p.barcode as product_barcode,
           p.sale_control as product_sale_control,
           p.low_stock_threshold as product_low_stock_threshold,
+          p.expiry_alert_days as product_expiry_alert_days,
           a.name as area_name,
           ap.full_path as area_full_path
         FROM inventory i

@@ -59,6 +59,7 @@ export default function ProductsPage() {
     barcode: "",
     sale_control: "libre",
     low_stock_threshold: null,
+    expiry_alert_days: null,
     status: true
   });
   const [snackbar, setSnackbar] = useState({
@@ -112,6 +113,7 @@ export default function ProductsPage() {
       barcode: product.barcode ?? "",
       sale_control: product.sale_control ?? "libre",
       low_stock_threshold: product.low_stock_threshold ?? null,
+      expiry_alert_days: product.expiry_alert_days ?? null,
       status: product.status
     });
     setIsEditing(true);
@@ -194,6 +196,7 @@ export default function ProductsPage() {
       barcode: "",
       sale_control: "libre",
       low_stock_threshold: null,
+      expiry_alert_days: null,
       status: true
     });
     setIsEditing(false);

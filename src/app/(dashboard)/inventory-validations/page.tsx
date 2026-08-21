@@ -213,8 +213,10 @@ export default function InventoryValidationsPage() {
 
   // Umbral propio del lote/producto si lo tiene, si no el global de Configuración
   // (misma cascada que los COALESCE de las queries del servidor).
-  const expiryDaysOf = (own: number | null | undefined) =>
-    resolveExpiryAlertDays(own, thresholds.expiry_alert_days);
+  const expiryDaysOf = (
+    lotOwn: number | null | undefined,
+    productOwn: number | null | undefined
+  ) => resolveExpiryAlertDays(lotOwn, productOwn, thresholds.expiry_alert_days);
   const lowStockThresholdOf = (own: number | null | undefined) =>
     resolveLowStockThreshold(own, thresholds.low_stock_threshold);
 
@@ -225,13 +227,14 @@ export default function InventoryValidationsPage() {
     expiryDate: string | null | undefined,
     quantity: number,
     expiryAlertDays: number | null | undefined,
+    productExpiryAlertDays: number | null | undefined,
     lowStockThreshold: number | null | undefined
   ) => {
     // Un lote agotado no se evalúa por vencimiento ni por umbral: ya no está en
     // el estante. Antes caía en "BAJO STOCK" porque 0 <= cualquier umbral.
     if (quantity <= 0) return { status: "depleted", label: "AGOTADO", color: "default" };
     if (isExpired(expiryDate)) return { status: "expired", label: "VENCIDO", color: "error" };
-    if (isAboutToExpire(expiryDate, expiryDaysOf(expiryAlertDays)))
+    if (isAboutToExpire(expiryDate, expiryDaysOf(expiryAlertDays, productExpiryAlertDays)))
       return { status: "expiring", label: "POR VENCER", color: "warning" };
     if (isLowStock(quantity, lowStockThresholdOf(lowStockThreshold)))
       return { status: "low", label: "BAJO STOCK", color: "warning" };
@@ -243,6 +246,7 @@ export default function InventoryValidationsPage() {
       item.expiry_date,
       item.quantity_available,
       item.expiry_alert_days,
+      item.product_expiry_alert_days,
       item.product_low_stock_threshold
     );
 
@@ -548,7 +552,10 @@ export default function InventoryValidationsPage() {
       isLowStock(item.quantity_available, lowStockThresholdOf(item.product_low_stock_threshold))
     ).length,
     expiring: activeInventory.filter((item) =>
-      isAboutToExpire(item.expiry_date, expiryDaysOf(item.expiry_alert_days))
+      isAboutToExpire(
+        item.expiry_date,
+        expiryDaysOf(item.expiry_alert_days, item.product_expiry_alert_days)
+      )
     ).length,
     expired: activeInventory.filter((item) => isExpired(item.expiry_date)).length,
   };
@@ -956,6 +963,7 @@ export default function InventoryValidationsPage() {
                       item.actual_expiry_date ?? item.expiry_date,
                       item.actual_quantity ?? item.expected_quantity,
                       item.expiry_alert_days,
+                      item.product_expiry_alert_days,
                       item.product_low_stock_threshold
                     );
                     const lowStock =

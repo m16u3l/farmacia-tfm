@@ -56,6 +56,7 @@ export async function GET(
           i.sale_price,
           p.name AS product_name,
           p.low_stock_threshold AS product_low_stock_threshold,
+          p.expiry_alert_days AS product_expiry_alert_days,
           a.name AS area_name,
           s.full_path AS area_full_path
         FROM inventory i

@@ -30,6 +30,7 @@ interface InventoryDetailDialogProps {
   onClose: () => void;
   onEdit: (item: Inventory) => void;
   onTransfer: (item: Inventory) => void;
+  onEditThresholds: (item: Inventory) => void;
 }
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -52,12 +53,17 @@ export function InventoryDetailDialog({
   onClose,
   onEdit,
   onTransfer,
+  onEditThresholds,
 }: InventoryDetailDialogProps) {
   const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
 
   if (!item) return null;
 
-  const alertDays = resolveExpiryAlertDays(item.expiry_alert_days, thresholds.expiry_alert_days);
+  const alertDays = resolveExpiryAlertDays(
+    item.expiry_alert_days,
+    item.product_expiry_alert_days,
+    thresholds.expiry_alert_days
+  );
   const lowStockThreshold = resolveLowStockThreshold(
     item.product_low_stock_threshold,
     thresholds.low_stock_threshold
@@ -120,10 +126,30 @@ export function InventoryDetailDialog({
             <Field label="Precio de compra" value={`$${item.purchase_price || 0}`} />
             <Field label="Precio de venta" value={`$${item.sale_price || 0}`} />
           </Box>
+
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
+            <Field
+              label="Alerta de bajo stock"
+              value={`${lowStockThreshold} unidad(es) o menos${
+                item.product_low_stock_threshold == null ? " (global)" : " (propio del producto)"
+              }`}
+            />
+            <Field
+              label="Alerta de vencimiento"
+              value={`${alertDays} día(s) antes${
+                item.expiry_alert_days != null
+                  ? " (propio del lote)"
+                  : item.product_expiry_alert_days != null
+                  ? " (propio del producto)"
+                  : " (global)"
+              }`}
+            />
+          </Box>
         </Stack>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cerrar</Button>
+        <Button onClick={() => onEditThresholds(item)}>Ajustar alertas</Button>
         <Button onClick={() => onTransfer(item)}>Transferir</Button>
         <Button variant="contained" onClick={() => onEdit(item)}>
           Editar

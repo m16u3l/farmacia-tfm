@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS products (
                         CHECK (sale_control IN ('libre', 'receta', 'controlado')),
   -- Umbral de bajo stock propio del producto; NULL = usar el global de configuracion
   low_stock_threshold   INTEGER CHECK (low_stock_threshold IS NULL OR low_stock_threshold >= 0),
+  -- Días de anticipación de la alerta de vencimiento propios del producto;
+  -- NULL = usar el global de configuracion.expiry_alert_days. El valor del
+  -- lote (inventory.expiry_alert_days) tiene prioridad sobre este.
+  expiry_alert_days     INTEGER CHECK (expiry_alert_days IS NULL OR expiry_alert_days >= 0),
   status                BOOLEAN NOT NULL DEFAULT TRUE,
   created_by            INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created_at            TIMESTAMP NOT NULL DEFAULT NOW()
@@ -143,8 +147,9 @@ CREATE TABLE IF NOT EXISTS inventory (
   -- TRUE cuando el vencimiento se aproximó (ej. solo se conocía el año) y
   -- conviene confirmarlo con el proveedor o el empaque físico.
   expiry_is_approximate    BOOLEAN NOT NULL DEFAULT FALSE,
-  -- Días de anticipación de la alerta de vencimiento propios del lote;
-  -- NULL = usar el global de configuracion.expiry_alert_days
+  -- Días de anticipación de la alerta de vencimiento propios del lote; NULL =
+  -- usar el del producto (products.expiry_alert_days) y, si tampoco lo tiene,
+  -- el global de configuracion.expiry_alert_days
   expiry_alert_days        INTEGER CHECK (expiry_alert_days IS NULL OR expiry_alert_days >= 0),
   quantity_available       INTEGER NOT NULL DEFAULT 0 CHECK (quantity_available >= 0),
   -- SET NULL (no RESTRICT): borrar un área no debe bloquearse solo por stock

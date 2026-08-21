@@ -19,7 +19,11 @@ const ITEM_FILTERS: Record<string, (thresholds: ConfiguracionThresholds) => stri
   expiring: ({ expiry_alert_days }) =>
     `i.quantity_available > 0
      AND i.expiry_date IS NOT NULL AND i.expiry_date >= CURRENT_DATE
-     AND i.expiry_date <= CURRENT_DATE + (COALESCE(i.expiry_alert_days, ${expiry_alert_days}) || ' days')::interval`,
+     AND i.expiry_date <= CURRENT_DATE + (COALESCE(
+       i.expiry_alert_days,
+       (SELECT p.expiry_alert_days FROM products p WHERE p.product_id = i.product_id),
+       ${expiry_alert_days}
+     ) || ' days')::interval`,
   expired: () =>
     "i.quantity_available > 0 AND i.expiry_date IS NOT NULL AND i.expiry_date < CURRENT_DATE",
   low_stock: ({ low_stock_threshold }) =>

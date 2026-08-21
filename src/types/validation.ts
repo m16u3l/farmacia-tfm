@@ -52,6 +52,7 @@ export interface InventoryValidationItem {
   expiry_date?: string | null;
   // Umbrales propios del lote/producto; null = usar el global de configuración
   expiry_alert_days?: number | null;
+  product_expiry_alert_days?: number | null;
   product_low_stock_threshold?: number | null;
 }
 

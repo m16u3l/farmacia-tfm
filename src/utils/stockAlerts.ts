@@ -3,11 +3,12 @@
 // src/app/api/inventory-validations/route.ts): el valor propio del lote /
 // producto gana, y null cae al valor global de configuracion.
 
-// Días de anticipación de la alerta de vencimiento: lote → global.
+// Días de anticipación de la alerta de vencimiento: lote → producto → global.
 export const resolveExpiryAlertDays = (
-  own: number | null | undefined,
+  lot: number | null | undefined,
+  product: number | null | undefined,
   global: number
-): number => own ?? global;
+): number => lot ?? product ?? global;
 
 // Umbral de bajo stock: producto → global.
 export const resolveLowStockThreshold = (
