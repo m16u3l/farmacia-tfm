@@ -69,7 +69,10 @@ export function InventoryForm({
                 options={products}
                 filterOptions={filterProductOptions}
                 value={products.find((p) => p.product_id === formData.product_id) ?? null}
-                onChange={(_, newValue) => onChange("product_id", newValue?.product_id ?? null)}
+                onChange={(_, newValue) => {
+                  onChange("product_id", newValue?.product_id ?? null);
+                  onChange("product_low_stock_threshold", newValue?.low_stock_threshold ?? null);
+                }}
                 getOptionLabel={(option) =>
                   [option.name, option.concentration].filter(Boolean).join(" ")
                 }
@@ -117,7 +120,7 @@ export function InventoryForm({
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                label="Días de alerta de vencimiento"
+                label="Días de umbral de vencimiento"
                 type="number"
                 fullWidth
                 inputProps={{ min: 0 }}
@@ -127,6 +130,23 @@ export function InventoryForm({
                 onChange={(e) =>
                   onChange(
                     "expiry_alert_days",
+                    e.target.value === "" ? null : Number(e.target.value)
+                  )
+                }
+              />
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                label="Umbral de stock bajo"
+                type="number"
+                fullWidth
+                inputProps={{ min: 0 }}
+                placeholder="Usar valor global"
+                helperText="Opcional, aplica a todos los lotes del producto. Vacío = usar el umbral de Configuración."
+                value={formData.product_low_stock_threshold ?? ""}
+                onChange={(e) =>
+                  onChange(
+                    "product_low_stock_threshold",
                     e.target.value === "" ? null : Number(e.target.value)
                   )
                 }

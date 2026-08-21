@@ -240,7 +240,7 @@ export function ProductForm({
             </Grid>
             <Grid item xs={12} sm={6}>
               <TextField
-                label="Días de alerta de vencimiento"
+                label="Días de umbral de vencimiento"
                 fullWidth
                 type="number"
                 inputProps={{ min: 0 }}

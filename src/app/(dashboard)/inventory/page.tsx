@@ -63,6 +63,7 @@ const EMPTY_FORM: InventoryFormData = {
   batch_number: null,
   expiry_date: null,
   expiry_alert_days: null,
+  product_low_stock_threshold: null,
   quantity_available: 0,
   area_id: null,
   purchase_price: 0,
@@ -177,6 +178,7 @@ function InventoryContent() {
       batch_number: item.batch_number,
       expiry_date: item.expiry_date,
       expiry_alert_days: item.expiry_alert_days ?? null,
+      product_low_stock_threshold: item.product_low_stock_threshold ?? null,
       quantity_available: item.quantity_available,
       area_id: item.area_id,
       purchase_price: item.purchase_price,
@@ -286,6 +288,18 @@ function InventoryContent() {
             severity: "success",
           });
         }
+      }
+      // El umbral de bajo stock vive en products, no en el lote: solo se manda
+      // si cambió, junto al expiry_alert_days actual del producto (el PATCH
+      // reemplaza ambos umbrales).
+      const product = products.find((p) => p.product_id === data.product_id);
+      const newThreshold = data.product_low_stock_threshold ?? null;
+      if (product && (product.low_stock_threshold ?? null) !== newThreshold) {
+        await updateProductAlerts(product.product_id, {
+          low_stock_threshold: newThreshold,
+          expiry_alert_days: product.expiry_alert_days ?? null,
+        });
+        fetchProducts();
       }
       setOpenDialog(false);
       fetchInventory();
