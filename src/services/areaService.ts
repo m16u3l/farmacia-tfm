@@ -1,5 +1,5 @@
 import { apiRequest } from './api';
-import { AreaLayoutItem, AreaLayoutSaveResult, InventoryArea, InventoryAreaFormData } from '@/types';
+import { AreaLayoutItem, AreaLayoutSaveResult, Inventory, InventoryArea, InventoryAreaFormData } from '@/types';
 
 export const areaService = {
   async getAll(): Promise<InventoryArea[]> {
@@ -22,6 +22,11 @@ export const areaService = {
       method: 'PUT',
       body: data
     });
+  },
+
+  /** Lotes con existencias del área y de sus sub-áreas. */
+  async getLots(id: number): Promise<Inventory[]> {
+    return apiRequest<Inventory[]>(`/api/inventory-areas/${id}/lots`);
   },
 
   async delete(id: number): Promise<void> {

@@ -1,6 +1,7 @@
 "use client";
 import { formatDate } from "@/utils/dateUtils";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   Box,
   Typography,
@@ -65,7 +66,8 @@ const EMPTY_FORM: InventoryFormData = {
   sale_price: 0,
 };
 
-export default function InventoryPage() {
+function InventoryContent() {
+  const searchParams = useSearchParams();
   const [inventory, setInventory] = useState<Inventory[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [areas, setAreas] = useState<InventoryArea[]>([]);
@@ -79,7 +81,8 @@ export default function InventoryPage() {
   const [detailItem, setDetailItem] = useState<Inventory | null>(null);
   const [showOutOfStock, setShowOutOfStock] = useState(false);
   const [searchText, setSearchText] = useState("");
-  const [areaFilter, setAreaFilter] = useState<string>("all");
+  // Se puede llegar desde el mapa de /areas con el área ya elegida.
+  const [areaFilter, setAreaFilter] = useState<string>(() => searchParams.get("area") ?? "all");
   const [expandedAlert, setExpandedAlert] = useState({ expired: false, lowStock: false, expiring: false });
   const [snackbar, setSnackbar] = useState({
     open: false,
@@ -295,10 +298,17 @@ export default function InventoryPage() {
 
   const areaOptions = useMemo(() => buildAreaOptions(areas), [areas]);
 
+  // Un ?area= que no corresponde a ninguna área (o que llega antes de que
+  // carguen) dejaría el selector en blanco y la tabla vacía sin explicación.
+  const effectiveAreaFilter =
+    areaFilter === "all" || areaOptions.some(({ area }) => String(area.area_id) === areaFilter)
+      ? areaFilter
+      : "all";
+
   // Filtrar por un área incluye sus subáreas (un estante muestra sus apartados).
   const areaScopeIds = useMemo(
-    () => (areaFilter === "all" ? null : getAreaSubtreeIds(areas, Number(areaFilter))),
-    [areaFilter, areas]
+    () => (effectiveAreaFilter === "all" ? null : getAreaSubtreeIds(areas, Number(effectiveAreaFilter))),
+    [effectiveAreaFilter, areas]
   );
   const areaScopedInventory = useMemo(
     () =>
@@ -701,7 +711,7 @@ export default function InventoryPage() {
             select
             size="small"
             label="Área"
-            value={areaFilter}
+            value={effectiveAreaFilter}
             onChange={(e) => setAreaFilter(e.target.value)}
             SelectProps={{
               // El valor seleccionado muestra la ruta completa ("Almacén › Estante A › 3")
@@ -842,5 +852,14 @@ export default function InventoryPage() {
         </Alert>
       </Snackbar>
     </Box>
+  );
+}
+
+// useSearchParams obliga a un límite de Suspense (mismo patrón que /areas).
+export default function InventoryPage() {
+  return (
+    <Suspense fallback={null}>
+      <InventoryContent />
+    </Suspense>
   );
 }

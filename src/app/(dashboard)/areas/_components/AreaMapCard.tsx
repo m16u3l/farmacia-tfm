@@ -10,7 +10,6 @@ import DriveFileMoveOutlinedIcon from "@mui/icons-material/DriveFileMoveOutlined
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import { AreaCoverage, InventoryArea } from "@/types";
 import { COVERAGE_STATUS_LABELS } from "@/utils/validationLabels";
-import { subtreeLots } from "@/utils/areaMap";
 import { AreaMiniMap } from "./AreaMiniMap";
 
 /** Nombre del área que agrupa los lotes sin ubicación (migración 021). */
@@ -21,6 +20,10 @@ interface AreaMapCardProps {
   areas: InventoryArea[];
   coverage?: AreaCoverage;
   coverageByArea: Map<number, AreaCoverage>;
+  /** Lotes con existencias en el área misma. */
+  directLots: number;
+  /** Lotes con existencias contando también las sub-áreas. */
+  subtreeLotCount: number;
   childCount: number;
   editable: boolean;
   /** En móvil la tarjeta entera es un botón y las acciones van en el panel inferior. */
@@ -30,6 +33,7 @@ interface AreaMapCardProps {
   onDelete: () => void;
   onMove: () => void;
   onSelect: () => void;
+  onShowLots: () => void;
 }
 
 export function AreaMapCard({
@@ -37,6 +41,8 @@ export function AreaMapCard({
   areas,
   coverage,
   coverageByArea,
+  directLots,
+  subtreeLotCount,
   childCount,
   editable,
   compact,
@@ -45,15 +51,11 @@ export function AreaMapCard({
   onDelete,
   onMove,
   onSelect,
+  onShowLots,
 }: AreaMapCardProps) {
   const theme = useTheme();
   const status = coverage?.status;
   const statusInfo = status ? COVERAGE_STATUS_LABELS[status] : null;
-  const directLots = coverage?.active_lots ?? 0;
-  const lotsByArea = new Map(
-    [...coverageByArea].map(([id, item]) => [id, item.active_lots])
-  );
-  const subtreeLotCount = subtreeLots(areas, lotsByArea, area.area_id);
   const isUnclassified = area.name === UNCLASSIFIED_AREA_NAME && !area.parent_area_id;
   const accent = isUnclassified ? theme.palette.secondary.main : theme.palette.primary.main;
 
@@ -166,12 +168,33 @@ export function AreaMapCard({
         {subtreeLotCount > 0 && (
           <Tooltip
             title={
-              directLots === subtreeLotCount
+              (directLots === subtreeLotCount
                 ? `${directLots} lotes con existencias`
-                : `${directLots} lotes aquí, ${subtreeLotCount} contando sus sub-áreas`
+                : `${directLots} lotes aquí, ${subtreeLotCount} contando sus sub-áreas`) +
+              " — clic para verlos"
             }
           >
-            <Box sx={{ display: "flex", alignItems: "center", gap: 0.25, color: "text.secondary" }}>
+            <Box
+              component="button"
+              type="button"
+              aria-label={`Ver los lotes de ${area.name}`}
+              // En móvil la tarjeta entera abre el AreaSheet (onSelect); sin
+              // detener la propagación, el contador abriría el panel en vez
+              // de la lista de lotes.
+              onClick={(event) => {
+                event.stopPropagation();
+                onShowLots();
+              }}
+              sx={{
+                all: "unset",
+                display: "flex",
+                alignItems: "center",
+                gap: 0.25,
+                color: "text.secondary",
+                cursor: "pointer",
+                "&:hover": { color: "primary.main" },
+              }}
+            >
               <Inventory2OutlinedIcon sx={{ fontSize: 13 }} />
               <Typography sx={{ fontSize: 11 }}>
                 {directLots === subtreeLotCount ? subtreeLotCount : `${directLots}/${subtreeLotCount}`}

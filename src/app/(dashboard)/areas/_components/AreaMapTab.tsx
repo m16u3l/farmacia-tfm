@@ -20,7 +20,9 @@ import {
   MAX_MAP_DEPTH,
   pathTo,
   sameLayout,
+  subtreeLots,
 } from "@/utils/areaMap";
+import { AreaLotsDialog } from "./AreaLotsDialog";
 import { AreaMapBreadcrumb } from "./AreaMapBreadcrumb";
 import { AreaMapCard } from "./AreaMapCard";
 import { AreaMapToolbar } from "./AreaMapToolbar";
@@ -109,6 +111,7 @@ export function AreaMapTab({
   const [saving, setSaving] = useState(false);
   const [sheetArea, setSheetArea] = useState<InventoryArea | null>(null);
   const [moveArea, setMoveArea] = useState<InventoryArea | null>(null);
+  const [lotsArea, setLotsArea] = useState<InventoryArea | null>(null);
   const [containerWidth, setContainerWidth] = useState(DESIGN_WIDTH);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -156,6 +159,20 @@ export function AreaMapTab({
     () => new Map((coverage ?? []).map((item) => [item.area_id, item])),
     [coverage]
   );
+  // Lotes directos y del subárbol, la misma pareja de números que muestra el
+  // contador de cada tarjeta y que necesita el diálogo para su checkbox.
+  const lotsByArea = useMemo(
+    () => new Map([...coverageByArea].map(([id, item]) => [id, item.active_lots])),
+    [coverageByArea]
+  );
+  const lotCounts = useCallback(
+    (areaId: number) => ({
+      direct: coverageByArea.get(areaId)?.active_lots ?? 0,
+      subtree: subtreeLots(areas, lotsByArea, areaId),
+    }),
+    [areas, coverageByArea, lotsByArea]
+  );
+
   const path = useMemo(() => pathTo(areas, currentParentId), [areas, currentParentId]);
   const areasById = useMemo(() => new Map(areas.map((area) => [area.area_id, area])), [areas]);
 
@@ -269,12 +286,15 @@ export function AreaMapTab({
     (areaId: number) => {
       const area = areasById.get(areaId);
       if (!area) return null;
+      const counts = lotCounts(areaId);
       return (
         <AreaMapCard
           area={area}
           areas={areas}
           coverage={coverageByArea.get(areaId)}
           coverageByArea={coverageByArea}
+          directLots={counts.direct}
+          subtreeLotCount={counts.subtree}
           childCount={childrenOf(areas, areaId).length}
           editable={editable}
           compact={isMobile}
@@ -283,11 +303,12 @@ export function AreaMapTab({
           onDelete={() => onDelete(areaId)}
           onMove={() => setMoveArea(area)}
           onSelect={() => setSheetArea(area)}
+          onShowLots={() => setLotsArea(area)}
         />
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [areas, areasById, coverageByArea, editable, isMobile, dirty]
+    [areas, areasById, coverageByArea, lotCounts, editable, isMobile, dirty]
   );
 
   // Aviso al cerrar la pestaña del navegador con cambios pendientes.
@@ -418,6 +439,7 @@ export function AreaMapTab({
         }
         coverage={sheetArea ? coverageByArea.get(sheetArea.area_id) : undefined}
         childCount={sheetArea ? childrenOf(areas, sheetArea.area_id).length : 0}
+        lotCount={sheetArea ? lotCounts(sheetArea.area_id).subtree : 0}
         onClose={() => setSheetArea(null)}
         onOpen={() => {
           if (sheetArea) handleNavigate(sheetArea.area_id);
@@ -432,6 +454,18 @@ export function AreaMapTab({
           setSheetArea(null);
         }}
         onMove={() => setMoveArea(sheetArea)}
+        onShowLots={() => {
+          setLotsArea(sheetArea);
+          setSheetArea(null);
+        }}
+      />
+
+      <AreaLotsDialog
+        key={lotsArea?.area_id}
+        area={lotsArea}
+        directLots={lotsArea ? lotCounts(lotsArea.area_id).direct : 0}
+        subtreeLots={lotsArea ? lotCounts(lotsArea.area_id).subtree : 0}
+        onClose={() => setLotsArea(null)}
       />
 
       <MoveAreaDialog

@@ -15,6 +15,7 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DriveFileMoveOutlinedIcon from "@mui/icons-material/DriveFileMoveOutlined";
+import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import { AreaCoverage, InventoryArea } from "@/types";
 import { COVERAGE_STATUS_LABELS } from "@/utils/validationLabels";
 
@@ -24,11 +25,14 @@ interface AreaSheetProps {
   pathLabel: string;
   coverage?: AreaCoverage;
   childCount: number;
+  /** Lotes con existencias contando también las sub-áreas. */
+  lotCount: number;
   onClose: () => void;
   onOpen: () => void;
   onEdit: () => void;
   onDelete: () => void;
   onMove: () => void;
+  onShowLots: () => void;
 }
 
 /** Acciones de un área en móvil, donde la tarjeta del mapa es solo lectura. */
@@ -37,11 +41,13 @@ export function AreaSheet({
   pathLabel,
   coverage,
   childCount,
+  lotCount,
   onClose,
   onOpen,
   onEdit,
   onDelete,
   onMove,
+  onShowLots,
 }: AreaSheetProps) {
   const statusInfo = coverage ? COVERAGE_STATUS_LABELS[coverage.status] : null;
 
@@ -97,6 +103,17 @@ export function AreaSheet({
           <Divider />
 
           <List>
+            {lotCount > 0 && (
+              <ListItemButton onClick={onShowLots} sx={{ minHeight: 48 }}>
+                <ListItemIcon>
+                  <Inventory2OutlinedIcon />
+                </ListItemIcon>
+                <ListItemText
+                  primary="Ver lotes"
+                  secondary={`${lotCount} lote${lotCount === 1 ? "" : "s"} con existencias`}
+                />
+              </ListItemButton>
+            )}
             {childCount > 0 && (
               <ListItemButton onClick={onOpen} sx={{ minHeight: 48 }}>
                 <ListItemIcon>
