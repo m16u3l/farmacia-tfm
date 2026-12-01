@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { finishValidation } from "@/core/validations/application/useCases";
+import { validationDeps } from "@/infrastructure/container";
+import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
+import { readValidation } from "@/infrastructure/postgres/validationReads";
 
 export async function POST(
   request: NextRequest,
@@ -9,35 +11,10 @@ export async function POST(
 ) {
   const params = await context.params;
   try {
-    const client = await pool.connect();
-    try {
-      const result = await client.query(
-        `UPDATE inventory_validations
-         SET status = 'cancelled', completed_at = NOW()
-         WHERE validation_id = $1 AND status = 'in_progress'
-         RETURNING *`,
-        [params.id]
-      );
-
-      if (result.rows.length === 0) {
-        return NextResponse.json(
-          { error: "La validación no existe o ya no está en progreso" },
-          { status: 409 }
-        );
-      }
-
-      const session = await getSessionFromRequest(request);
-      await logAudit(session?.userId ?? null, "update", "inventory_validation", Number(params.id), { action: "cancel" });
-
-      return NextResponse.json(result.rows[0]);
-    } finally {
-      client.release();
-    }
+    const session = await getSessionFromRequest(request);
+    await finishValidation(validationDeps, toActor(session), Number(params.id), "cancelled");
+    return NextResponse.json(await readValidation(Number(params.id)));
   } catch (error) {
-    console.error("Error cancelling inventory validation:", error);
-    return NextResponse.json(
-      { error: "Error al cancelar la validación de inventario" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Error al cancelar la validación de inventario");
   }
 }
