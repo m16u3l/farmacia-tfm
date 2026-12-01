@@ -335,7 +335,7 @@ lines.append(",\n".join(prod_vals) + "\n" + "ON CONFLICT (product_id) DO NOTHING
 lines.append(f"SELECT setval('products_product_id_seq', {len(products)}, true);\n")
 
 lines.append("-- Lotes de inventario (%d)" % len(clean))
-lines.append("INSERT INTO inventory (product_id, batch_number, expiry_date, expiry_is_approximate, quantity_available, location, purchase_price, sale_price) VALUES")
+lines.append('CREATE TEMP TABLE seed_inventory (product_id INTEGER, batch_number TEXT, expiry_date DATE, expiry_is_approximate BOOLEAN, quantity_available INTEGER, location TEXT, purchase_price NUMERIC, sale_price NUMERIC) ON COMMIT DROP;\nINSERT INTO seed_inventory VALUES')
 inv_vals = []
 for r in clean.itertuples():
     batch = f"EXCEL-{r.source_row}"
@@ -344,6 +344,7 @@ for r in clean.itertuples():
         f"{r.stock}, {sql_str(r.location)}, {r.purchase_price}, {r.sale_price})"
     )
 lines.append(",\n".join(inv_vals) + ";\n")
+lines.append('\n-- La ubicación de texto del Excel pasa a ser un área (como la migración 005);\n-- los lotes sin ubicación van a "Por clasificar".\nINSERT INTO inventory_areas (name, type)\nSELECT DISTINCT btrim(s.location), \'otro\'\nFROM seed_inventory s\nWHERE btrim(coalesce(s.location, \'\')) <> \'\'\n  AND NOT EXISTS (\n    SELECT 1 FROM inventory_areas a WHERE a.name = btrim(s.location) AND a.parent_area_id IS NULL\n  );\n\nINSERT INTO inventory (product_id, batch_number, expiry_date, expiry_is_approximate, quantity_available, area_id, purchase_price, sale_price)\nSELECT s.product_id, s.batch_number, s.expiry_date, s.expiry_is_approximate, s.quantity_available,\n       COALESCE(a.area_id, (SELECT area_id FROM inventory_areas WHERE name = \'Por clasificar\' AND parent_area_id IS NULL)),\n       s.purchase_price, s.sale_price\nFROM seed_inventory s\nLEFT JOIN inventory_areas a ON a.name = btrim(s.location) AND a.parent_area_id IS NULL;\n')
 
 lines.append("COMMIT;")
 

@@ -51,7 +51,7 @@ describe("middleware CORS handling", () => {
     jest.clearAllMocks();
   });
 
-  it("returns a preflight response for API OPTIONS requests with CORS headers", async () => {
+  it("treats API OPTIONS requests like any other request (no CORS: the app is same-origin)", async () => {
     (getSessionFromRequest as jest.Mock).mockResolvedValue(null);
 
     const request = new NextRequest("http://localhost:3000/api/inventory-validations", {
@@ -60,8 +60,7 @@ describe("middleware CORS handling", () => {
 
     const response = await middleware(request as any);
 
-    expect(response.status).toBe(204);
-    expect(response.headers.get("access-control-allow-origin")).toBe("*");
-    expect(response.headers.get("access-control-allow-methods")).toContain("OPTIONS");
+    expect(response.status).toBe(401);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
   });
 });

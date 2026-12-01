@@ -1,11 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
-import { corsHeaders } from "@/lib/cors";
 import { getSessionFromRequest } from "@/lib/auth";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET() {
   const client = await pool.connect();
@@ -15,9 +10,9 @@ export async function GET() {
       ORDER BY supplier_id DESC
     `);
     if (!result.rows) {
-      return NextResponse.json([], { status: 200, headers: corsHeaders });
+      return NextResponse.json([], { status: 200 });
     }
-    return NextResponse.json(result.rows, { headers: corsHeaders });
+    return NextResponse.json(result.rows);
   } catch (error) {
     console.error("Error fetching suppliers:", error);
     return NextResponse.json(

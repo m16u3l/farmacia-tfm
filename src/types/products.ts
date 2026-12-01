@@ -83,7 +83,3 @@ export const PRODUCT_UNITS = [
   'botella'
 ] as const;
 
-export type DosageForm = typeof DOSAGE_FORMS[number];
-export type ProductType = typeof PRODUCT_TYPES[number];
-export type ProductCategory = typeof PRODUCT_CATEGORIES[number];
-export type ProductUnit = typeof PRODUCT_UNITS[number];

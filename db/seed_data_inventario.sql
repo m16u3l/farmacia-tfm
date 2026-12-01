@@ -425,7 +425,8 @@ ON CONFLICT (product_id) DO NOTHING;
 SELECT setval('products_product_id_seq', 403, true);
 
 -- Lotes de inventario (415)
-INSERT INTO inventory (product_id, batch_number, expiry_date, expiry_is_approximate, quantity_available, location, purchase_price, sale_price) VALUES
+CREATE TEMP TABLE seed_inventory (product_id INTEGER, batch_number TEXT, expiry_date DATE, expiry_is_approximate BOOLEAN, quantity_available INTEGER, location TEXT, purchase_price NUMERIC, sale_price NUMERIC) ON COMMIT DROP;
+INSERT INTO seed_inventory VALUES
   (1, 'EXCEL-2', '2024-09-26', FALSE, 0, '1-C', 3.25, 4.225),
   (2, 'EXCEL-3', '2027-03-03', FALSE, 1, '7-C', 27.0, 35.1),
   (8, 'EXCEL-4', '2026-06-27', FALSE, 2, '12-A', 1.9, 2.47),
@@ -841,5 +842,23 @@ INSERT INTO inventory (product_id, batch_number, expiry_date, expiry_is_approxim
   (267, 'EXCEL-417', '2027-01-01', TRUE, 6, NULL, 6.0, 7.8),
   (87, 'EXCEL-418', '2026-09-09', FALSE, 30, NULL, 3.5, 4.55),
   (393, 'EXCEL-419', '2026-08-08', FALSE, 5, NULL, 20.0, 26.0);
+
+
+-- La ubicación de texto del Excel pasa a ser un área (como la migración 005);
+-- los lotes sin ubicación van a "Por clasificar".
+INSERT INTO inventory_areas (name, type)
+SELECT DISTINCT btrim(s.location), 'otro'
+FROM seed_inventory s
+WHERE btrim(coalesce(s.location, '')) <> ''
+  AND NOT EXISTS (
+    SELECT 1 FROM inventory_areas a WHERE a.name = btrim(s.location) AND a.parent_area_id IS NULL
+  );
+
+INSERT INTO inventory (product_id, batch_number, expiry_date, expiry_is_approximate, quantity_available, area_id, purchase_price, sale_price)
+SELECT s.product_id, s.batch_number, s.expiry_date, s.expiry_is_approximate, s.quantity_available,
+       COALESCE(a.area_id, (SELECT area_id FROM inventory_areas WHERE name = 'Por clasificar' AND parent_area_id IS NULL)),
+       s.purchase_price, s.sale_price
+FROM seed_inventory s
+LEFT JOIN inventory_areas a ON a.name = btrim(s.location) AND a.parent_area_id IS NULL;
 
 COMMIT;

@@ -1,10 +1,5 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/config/db";
-import { corsHeaders } from "@/lib/cors";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET() {
   try {
@@ -15,9 +10,9 @@ export async function GET() {
         ORDER BY employee_id DESC
       `);
       if (!result.rows) {
-        return NextResponse.json([], { headers: corsHeaders });
+        return NextResponse.json([]);
       }
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -25,7 +20,7 @@ export async function GET() {
     console.error("Error fetching employees:", error);
     return NextResponse.json(
       { error: "Error al obtener los empleados" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }
@@ -52,7 +47,7 @@ export async function POST(request: Request) {
         if (emailCheck.rows.length > 0) {
           return NextResponse.json(
             { error: "El correo electrónico ya está registrado" },
-            { status: 400, headers: corsHeaders }
+            { status: 400 }
           );
         }
       }
@@ -65,7 +60,7 @@ export async function POST(request: Request) {
         [first_name, last_name, email, phone, role]
       );
       
-      return NextResponse.json(result.rows[0], { headers: corsHeaders });
+      return NextResponse.json(result.rows[0]);
     } finally {
       client.release();
     }

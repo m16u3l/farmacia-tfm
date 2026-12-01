@@ -40,31 +40,6 @@ const tenantBasePool = createPool(Number.isFinite(poolMax) && poolMax > 0 ? pool
 // login, cron y tareas de plataforma; el resto de la app usa `pool`.
 export const platformPool = createPool(2);
 
-// Only attempt connection in runtime, not during build
-if (process.env.NODE_ENV !== 'production' || process.env.VERCEL_ENV === 'production') {
-  console.log('Testing database connection...');
-  platformPool
-    .connect()
-    .then((client) => {
-      console.log("Database connected successfully. Connection config:", {
-        host: connectionUrl.hostname,
-        database: connectionUrl.pathname.slice(1),
-        ssl: true,
-        max_connections: platformPool.totalCount,
-        environment: process.env.NODE_ENV
-      });
-      client.release();
-    })
-    .catch((err) => {
-      console.error("Error connecting to database:", {
-        error: err.message,
-        code: err.code,
-        stack: err.stack,
-        detail: err.detail
-      });
-    });
-}
-
 const tenantOverride = new AsyncLocalStorage<number>();
 
 // Ejecuta `work` como la farmacia indicada, sin sesión de por medio (login,

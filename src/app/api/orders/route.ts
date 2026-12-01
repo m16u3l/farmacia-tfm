@@ -4,11 +4,6 @@ import { getSessionFromRequest } from "@/lib/auth";
 import { createOrder } from "@/core/purchasing/application/useCases";
 import { purchasingDeps } from "@/infrastructure/container";
 import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
-import { corsHeaders } from "@/lib/cors";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 // GET - Obtener todas las solicitudes de reposición
 export async function GET() {
@@ -31,7 +26,7 @@ export async function GET() {
       GROUP BY o.order_id
       ORDER BY o.order_date DESC
     `);
-    return NextResponse.json(result.rows, { headers: corsHeaders });
+    return NextResponse.json(result.rows);
   } catch (error) {
     console.error("Error al obtener órdenes:", error);
     return NextResponse.json(

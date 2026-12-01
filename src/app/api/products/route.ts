@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { corsHeaders } from "@/lib/cors";
 
 // Helper function for error responses with CORS
 const errorResponse = (error: unknown, message: string) => {
@@ -12,13 +11,9 @@ const errorResponse = (error: unknown, message: string) => {
       error: message,
       details: error instanceof Error ? error.message : String(error)
     },
-    { status: 500, headers: corsHeaders }
+    { status: 500 }
   );
 };
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET() {
   let client;
@@ -35,9 +30,9 @@ export async function GET() {
     console.log(`Query executed successfully. Found ${result.rows?.length ?? 0} products`);
 
     if (!result.rows) {
-      return NextResponse.json([], { headers: corsHeaders });
+      return NextResponse.json([]);
     }
-    return NextResponse.json(result.rows, { headers: corsHeaders });
+    return NextResponse.json(result.rows);
   } catch (error) {
     // Detailed error logging
     if (error instanceof Error) {

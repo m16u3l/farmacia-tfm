@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { corsHeaders } from "@/lib/cors";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 // Ranking de productos vendidos en un rango de fechas. sell_items solo guarda
 // inventory_id (un lote), así que hay que subir hasta products para que los
@@ -22,7 +17,7 @@ export async function GET(request: NextRequest) {
     if (!from || !to || !DATE_RE.test(from) || !DATE_RE.test(to)) {
       return NextResponse.json(
         { error: "Rango de fechas inválido" },
-        { status: 400, headers: corsHeaders }
+        { status: 400 }
       );
     }
 
@@ -68,7 +63,7 @@ export async function GET(request: NextRequest) {
         params
       );
 
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -76,7 +71,7 @@ export async function GET(request: NextRequest) {
     console.error("Error fetching top products report:", error);
     return NextResponse.json(
       { error: "Error al obtener el reporte de productos más vendidos" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }

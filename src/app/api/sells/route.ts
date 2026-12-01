@@ -4,11 +4,6 @@ import { getSessionFromRequest } from "@/lib/auth";
 import { registerSale } from "@/core/sales/application/useCases";
 import { salesDeps } from "@/infrastructure/container";
 import { errorResponse, toActor, toSaleLines } from "@/infrastructure/http/apiAdapter";
-import { corsHeaders } from "@/lib/cors";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET(request: NextRequest) {
   try {
@@ -48,9 +43,9 @@ export async function GET(request: NextRequest) {
         isAdmin ? [] : [session?.userId ?? null]
       );
       if (!result.rows) {
-        return NextResponse.json([], { headers: corsHeaders });
+        return NextResponse.json([]);
       }
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -58,7 +53,7 @@ export async function GET(request: NextRequest) {
     console.error("Error fetching sells:", error);
     return NextResponse.json(
       { error: "Error al obtener las ventas" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }

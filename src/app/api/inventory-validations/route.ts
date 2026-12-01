@@ -1,15 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { corsHeaders } from "@/lib/cors";
 import { startValidation } from "@/core/validations/application/useCases";
 import { validationDeps } from "@/infrastructure/container";
 import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
 import { readValidation, readValidationItems } from "@/infrastructure/postgres/validationReads";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET(request: NextRequest) {
   try {
@@ -28,7 +23,7 @@ export async function GET(request: NextRequest) {
         ORDER BY v.started_at DESC`,
         status ? [status] : []
       );
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -36,7 +31,7 @@ export async function GET(request: NextRequest) {
     console.error("Error fetching inventory validations:", error);
     return NextResponse.json(
       { error: "Error al obtener las validaciones de inventario" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }
@@ -52,8 +47,8 @@ export async function POST(request: NextRequest) {
     });
     const validation = await readValidation(validationId);
     const items = await readValidationItems(validationId);
-    return NextResponse.json({ ...validation, items }, { headers: corsHeaders });
+    return NextResponse.json({ ...validation, items });
   } catch (error) {
-    return errorResponse(error, "Error al crear la validación de inventario", corsHeaders);
+    return errorResponse(error, "Error al crear la validación de inventario");
   }
 }

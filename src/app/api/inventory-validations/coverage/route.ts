@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/config/db";
-import { corsHeaders } from "@/lib/cors";
 import { getConfiguracionThresholds } from "@/lib/configuracion";
 import {
   AreaCoverage,
@@ -27,10 +26,6 @@ const MS_PER_DAY = 1000 * 60 * 60 * 24;
 // Medianoche local de la fecha dada, para comparar días completos.
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
 }
 
 export async function GET() {
@@ -154,7 +149,7 @@ export async function GET() {
         areas,
       };
 
-      return NextResponse.json(coverage, { headers: corsHeaders });
+      return NextResponse.json(coverage);
     } finally {
       client.release();
     }
@@ -162,7 +157,7 @@ export async function GET() {
     console.error("Error fetching inventory validation coverage:", error);
     return NextResponse.json(
       { error: "Error al obtener el estado de validación del inventario" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }

@@ -24,10 +24,6 @@ export interface CashRegisterClosure {
   cancelled_at?: string | null;
 }
 
-export interface CashRegisterClosureWithSells extends CashRegisterClosure {
-  sells: { sell_id: number; sell_date: string; total_amount: number; payment_method: string }[];
-}
-
 export interface CashRegisterClosureFormData {
   counted_cash: number;
   notes?: string;

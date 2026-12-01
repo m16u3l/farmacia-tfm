@@ -4,11 +4,6 @@ import { getSessionFromRequest } from "@/lib/auth";
 import { registerLot } from "@/core/inventory/application/useCases";
 import { inventoryDeps } from "@/infrastructure/container";
 import { errorResponse, toActor, toLotData } from "@/infrastructure/http/apiAdapter";
-import { corsHeaders } from "@/lib/cors";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 export async function GET() {
   try {
@@ -46,9 +41,9 @@ export async function GET() {
         ORDER BY i.inventory_id DESC
       `);
       if (!result.rows) {
-        return NextResponse.json([], { headers: corsHeaders });
+        return NextResponse.json([]);
       }
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -56,7 +51,7 @@ export async function GET() {
     console.error("Error fetching inventory:", error);
     return NextResponse.json(
       { error: "Error al obtener el inventario" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }
@@ -69,8 +64,8 @@ export async function POST(request: NextRequest) {
     const { rows } = await pool.query("SELECT * FROM inventory WHERE inventory_id = $1", [
       inventoryId,
     ]);
-    return NextResponse.json(rows[0], { headers: corsHeaders });
+    return NextResponse.json(rows[0]);
   } catch (error) {
-    return errorResponse(error, "Error al crear el elemento del inventario", corsHeaders);
+    return errorResponse(error, "Error al crear el elemento del inventario");
   }
 }

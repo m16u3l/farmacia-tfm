@@ -1,11 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { corsHeaders } from "@/lib/cors";
-
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
 
 // Agrega ventas por día/mes en SQL en vez de traer todas las filas de sells al
 // cliente para reducirlas en JS (no escala con el historial de ventas).
@@ -113,7 +108,7 @@ export async function GET(request: NextRequest) {
       }
 
       const result = await client.query(query, params);
-      return NextResponse.json(result.rows, { headers: corsHeaders });
+      return NextResponse.json(result.rows);
     } finally {
       client.release();
     }
@@ -121,7 +116,7 @@ export async function GET(request: NextRequest) {
     console.error("Error fetching sells report:", error);
     return NextResponse.json(
       { error: "Error al obtener el reporte de ventas" },
-      { status: 500, headers: corsHeaders }
+      { status: 500 }
     );
   }
 }

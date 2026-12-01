@@ -20,20 +20,16 @@ export function toActor(session: SessionPayload | null): Actor {
 
 // Reglas de negocio (y violaciones de FK) → 4xx con su mensaje; cualquier
 // otro error → 500 genérico.
-export function errorResponse(
-  error: unknown,
-  fallbackMessage: string,
-  headers?: HeadersInit
-): NextResponse {
+export function errorResponse(error: unknown, fallbackMessage: string): NextResponse {
   const domainError = error instanceof DomainError ? error : foreignKeyError(error);
   if (domainError) {
     return NextResponse.json(
       { error: domainError.message, ...(domainError.code ? { [domainError.code]: true } : {}) },
-      { status: STATUS_BY_KIND[domainError.kind], headers }
+      { status: STATUS_BY_KIND[domainError.kind] }
     );
   }
   console.error(fallbackMessage, error);
-  return NextResponse.json({ error: fallbackMessage }, { status: 500, headers });
+  return NextResponse.json({ error: fallbackMessage }, { status: 500 });
 }
 
 export function toSaleLines(

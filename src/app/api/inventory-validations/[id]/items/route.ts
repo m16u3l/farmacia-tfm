@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionFromRequest } from "@/lib/auth";
-import { corsHeaders } from "@/lib/cors";
 import { addItem } from "@/core/validations/application/useCases";
 import { validationDeps } from "@/infrastructure/container";
 import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
@@ -16,10 +15,6 @@ import { readValidationItem } from "@/infrastructure/postgres/validationReads";
 //                  validada con la cantidad contada y entra como ítem 'added'
 //                  (expected 0 / actual contado) — no requiere ajuste posterior
 //                  porque el lote ya nace con la cantidad real.
-export async function OPTIONS() {
-  return NextResponse.json({}, { headers: corsHeaders });
-}
-
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ id: string }> }
@@ -39,8 +34,8 @@ export async function POST(
       salePrice: data.sale_price ?? 0,
       notes: data.notes || null,
     });
-    return NextResponse.json(await readValidationItem(itemId), { headers: corsHeaders });
+    return NextResponse.json(await readValidationItem(itemId));
   } catch (error) {
-    return errorResponse(error, "Error al agregar el ítem a la validación", corsHeaders);
+    return errorResponse(error, "Error al agregar el ítem a la validación");
   }
 }
