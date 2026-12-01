@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
-import { pool } from "@/config/db";
 import type { SalesTransaction, SalesUnitOfWork } from "@/core/sales/application/ports";
+import { withTransaction } from "./transaction";
 
 function salesTransaction(client: PoolClient): SalesTransaction {
   return {
@@ -192,18 +192,5 @@ function salesTransaction(client: PoolClient): SalesTransaction {
 }
 
 export const pgSalesUnitOfWork: SalesUnitOfWork = {
-  async run(work) {
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
-      const result = await work(salesTransaction(client));
-      await client.query("COMMIT");
-      return result;
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
-  },
+  run: (work) => withTransaction((client) => work(salesTransaction(client))),
 };

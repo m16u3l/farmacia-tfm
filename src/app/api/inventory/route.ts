@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { registerLot } from "@/core/inventory/application/useCases";
+import { inventoryDeps } from "@/infrastructure/container";
+import { errorResponse, toActor, toLotData } from "@/infrastructure/http/apiAdapter";
 import { corsHeaders } from "@/lib/cors";
 
 export async function OPTIONS() {
@@ -62,49 +64,13 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const data = await request.json();
-    const {
-      product_id,
-      batch_number,
-      expiry_date,
-      expiry_alert_days,
-      quantity_available,
-      area_id,
-      purchase_price,
-      sale_price
-    } = data;
-
-    // Un lote sin área queda fuera de las validaciones por área y del estado
-    // de cobertura — si aún no tiene ubicación real, usar "Por clasificar".
-    if (!area_id) {
-      return NextResponse.json(
-        { error: "La ubicación es obligatoria" },
-        { status: 400, headers: corsHeaders }
-      );
-    }
-
     const session = await getSessionFromRequest(request);
-    const client = await pool.connect();
-    try {
-      const result = await client.query(`
-        INSERT INTO inventory (
-          product_id, batch_number, expiry_date, expiry_alert_days, quantity_available,
-          area_id, purchase_price, sale_price, created_by
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        RETURNING *`,
-        [product_id, batch_number, expiry_date, expiry_alert_days ?? null, quantity_available, area_id, purchase_price, sale_price, session?.userId ?? null]
-      );
-
-      await logAudit(session?.userId ?? null, "create", "inventory", result.rows[0].inventory_id, { product_id, quantity_available });
-
-      return NextResponse.json(result.rows[0], { headers: corsHeaders });
-    } finally {
-      client.release();
-    }
+    const inventoryId = await registerLot(inventoryDeps, toActor(session), toLotData(data));
+    const { rows } = await pool.query("SELECT * FROM inventory WHERE inventory_id = $1", [
+      inventoryId,
+    ]);
+    return NextResponse.json(rows[0], { headers: corsHeaders });
   } catch (error) {
-    console.error("Error creating inventory item:", error);
-    return NextResponse.json(
-      { error: "Error al crear el elemento del inventario" },
-      { status: 500, headers: corsHeaders }
-    );
+    return errorResponse(error, "Error al crear el elemento del inventario", corsHeaders);
   }
 }
