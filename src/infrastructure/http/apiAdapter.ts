@@ -2,8 +2,12 @@ import { NextResponse } from "next/server";
 import { DomainError, type DomainErrorKind } from "@/core/shared/domainError";
 import type { Actor } from "@/core/shared/ports";
 import type { AreaCommand } from "@/core/areas/application/useCases";
+import type { ProductData } from "@/core/catalog/domain/product";
 import type { LotData } from "@/core/inventory/domain/lot";
+import type { SupplierData } from "@/core/purchasing/domain/purchasing";
 import type { SaleLine } from "@/core/sales/domain/sale";
+import type { UserCommand } from "@/core/staff/application/useCases";
+import type { EmployeeData } from "@/core/staff/domain/staff";
 import type { SessionPayload } from "@/lib/auth";
 import { foreignKeyError } from "@/infrastructure/postgres/pgErrors";
 
@@ -76,5 +80,62 @@ export function toAreaCommand(body: {
     type: body.type ?? null,
     parentAreaId: body.parent_area_id ?? null,
     isActive: body.is_active ?? null,
+  };
+}
+
+type Body = Record<string, unknown>;
+
+export function toProductData(b: Body): ProductData {
+  return {
+    name: b.name as string,
+    description: (b.description as string) ?? null,
+    possibleUses: (b.possible_uses as string) ?? null,
+    additionalInfo: (b.additional_info as string) ?? null,
+    laboratory: (b.laboratory as string) ?? null,
+    activeIngredient: (b.active_ingredient as string) ?? null,
+    concentration: (b.concentration as string) ?? null,
+    healthRegistry: (b.health_registry as string) ?? null,
+    category: (b.category as string) ?? null,
+    type: (b.type as string) ?? null,
+    dosageForm: (b.dosage_form as string) ?? null,
+    unit: (b.unit as string) ?? null,
+    dosageInstructions: (b.dosage_instructions as string) ?? null,
+    barcode: (b.barcode as string) ?? null,
+    saleControl: (b.sale_control as string) ?? null,
+    lowStockThreshold: (b.low_stock_threshold as number) ?? null,
+    expiryAlertDays: (b.expiry_alert_days as number) ?? null,
+    status: b.status as boolean,
+  };
+}
+
+export function toSupplierData(b: Body): SupplierData {
+  return {
+    name: b.name as string,
+    contactName: (b.contact_name as string) ?? null,
+    phone: (b.phone as string) ?? null,
+    email: (b.email as string) || null,
+    address: (b.address as string) ?? null,
+  };
+}
+
+export function toEmployeeData(b: Body): EmployeeData {
+  return {
+    firstName: b.first_name as string,
+    lastName: b.last_name as string,
+    email: (b.email as string) || null,
+    phone: (b.phone as string) ?? null,
+    role: (b.role as string) ?? null,
+  };
+}
+
+export function toUserCommand(b: Body): UserCommand {
+  return {
+    firstName: b.first_name as string,
+    lastName: b.last_name as string,
+    email: b.email as string,
+    password: (b.password as string) || null,
+    role: (b.role as string) ?? null,
+    isActive: b.is_active as boolean,
+    employeeId: (b.employee_id as number) || null,
   };
 }

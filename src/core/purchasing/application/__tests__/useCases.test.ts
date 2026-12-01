@@ -3,6 +3,9 @@ import type { PurchasingTransaction } from "../ports";
 import {
   createExpense,
   createOrder,
+  createSupplier,
+  deleteSupplier,
+  updateSupplier,
   deleteExpense,
   deleteOrder,
   updateExpense,
@@ -13,6 +16,7 @@ import {
 function setup() {
   const orders = new Map<number, { status: string; note: string | null; products: number[] }>();
   const expenses = new Map<number, Record<string, unknown>>();
+  const suppliers = new Map<number, { email: string | null }>();
   const audit = jest.fn().mockResolvedValue(undefined);
   let nextId = 1;
 
@@ -49,10 +53,26 @@ function setup() {
     async deleteExpense(id) {
       return expenses.delete(id);
     },
+    async supplierEmailInUse(email, exceptId) {
+      return [...suppliers].some(([id, s]) => s.email === email && id !== exceptId);
+    },
+    async insertSupplier(data) {
+      const id = nextId++;
+      suppliers.set(id, { email: data.email });
+      return id;
+    },
+    async updateSupplier(id, data) {
+      if (!suppliers.has(id)) return false;
+      suppliers.set(id, { email: data.email });
+      return true;
+    },
+    async deleteSupplier(id) {
+      return suppliers.delete(id);
+    },
   };
 
   const deps: PurchasingDeps = { uow: { run: (work) => work(tx) }, audit };
-  return { deps, orders, expenses, audit };
+  return { deps, orders, expenses, suppliers, audit };
 }
 
 const actor = { userId: 1, role: "admin" };
@@ -135,5 +155,25 @@ describe("gastos", () => {
     expect((await domainError(updateExpense(deps, actor, 1, { ...patch, amount: undefined }))).kind).toBe(
       "not_found"
     );
+  });
+});
+
+describe("proveedores", () => {
+  const supplier = (email: string | null) => ({ name: "Droguería", contactName: null, phone: null, email, address: null });
+
+  it("solo los administra un admin y sin emails repetidos", async () => {
+    const { deps, suppliers } = setup();
+    const cajero = { userId: 2, role: "cajero" };
+    expect((await domainError(createSupplier(deps, cajero, supplier(null)))).kind).toBe("forbidden");
+    expect((await domainError(deleteSupplier(deps, cajero, 1))).kind).toBe("forbidden");
+
+    const id = await createSupplier(deps, actor, supplier("ventas@drogueria.bo"));
+    expect((await domainError(createSupplier(deps, actor, supplier("ventas@drogueria.bo")))).message).toBe(
+      "El correo electrónico ya está registrado"
+    );
+    await updateSupplier(deps, actor, id, supplier("ventas@drogueria.bo"));
+    expect((await domainError(updateSupplier(deps, actor, 99, supplier(null)))).kind).toBe("not_found");
+    await deleteSupplier(deps, actor, id);
+    expect(suppliers.has(id)).toBe(false);
   });
 });

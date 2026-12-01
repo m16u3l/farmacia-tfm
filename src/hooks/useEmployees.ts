@@ -18,7 +18,7 @@ export function useEmployees(): UseEmployeesReturn {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.message || "Error al crear el empleado");
+      throw new Error(error.error || error.message || "Error al crear el empleado");
     }
 
     return response.json();
@@ -35,7 +35,7 @@ export function useEmployees(): UseEmployeesReturn {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.message || "Error al actualizar el empleado");
+      throw new Error(error.error || error.message || "Error al actualizar el empleado");
     }
 
     return response.json();
@@ -48,7 +48,7 @@ export function useEmployees(): UseEmployeesReturn {
 
     if (!response.ok) {
       const error = await response.json();
-      throw new Error(error.message || "Error al eliminar el empleado");
+      throw new Error(error.error || error.message || "Error al eliminar el empleado");
     }
   };
 

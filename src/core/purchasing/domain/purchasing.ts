@@ -41,3 +41,26 @@ export function expenseAmount(amount: unknown): number {
   }
   return parsed;
 }
+
+export interface SupplierData {
+  name: string;
+  contactName: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+}
+
+export function supplierNotFound(): DomainError {
+  return new DomainError("not_found", "Proveedor no encontrado");
+}
+
+export function supplierEmailTaken(): DomainError {
+  return new DomainError("invalid", "El correo electrónico ya está registrado");
+}
+
+// Los proveedores solo puede crearlos/modificarlos un administrador.
+export function assertCanManageSuppliers(role: string | null): void {
+  if (role !== "admin") {
+    throw new DomainError("forbidden", "Solo un administrador puede modificar proveedores");
+  }
+}

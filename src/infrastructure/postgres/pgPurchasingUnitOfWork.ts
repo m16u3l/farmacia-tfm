@@ -79,6 +79,41 @@ function purchasingTransaction(client: PoolClient): PurchasingTransaction {
       ]);
       return rowCount === 1;
     },
+
+    async supplierEmailInUse(email, exceptSupplierId) {
+      const { rows } = await client.query(
+        "SELECT 1 FROM suppliers WHERE email = $1 AND supplier_id IS DISTINCT FROM $2",
+        [email, exceptSupplierId]
+      );
+      return rows.length > 0;
+    },
+
+    async insertSupplier(data) {
+      const { rows } = await client.query(
+        `INSERT INTO suppliers (name, contact_name, phone, email, address)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING supplier_id`,
+        [data.name, data.contactName, data.phone, data.email, data.address]
+      );
+      return rows[0].supplier_id;
+    },
+
+    async updateSupplier(supplierId, data) {
+      const { rowCount } = await client.query(
+        `UPDATE suppliers
+         SET name = $1, contact_name = $2, phone = $3, email = $4, address = $5
+         WHERE supplier_id = $6`,
+        [data.name, data.contactName, data.phone, data.email, data.address, supplierId]
+      );
+      return rowCount === 1;
+    },
+
+    async deleteSupplier(supplierId) {
+      const { rowCount } = await client.query("DELETE FROM suppliers WHERE supplier_id = $1", [
+        supplierId,
+      ]);
+      return rowCount === 1;
+    },
   };
 }
 

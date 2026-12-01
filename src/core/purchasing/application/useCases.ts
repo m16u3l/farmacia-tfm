@@ -1,12 +1,16 @@
 import type { Actor, AuditLog } from "../../shared/ports";
 import {
+  assertCanManageSuppliers,
   assertValidExpenseCategory,
   assertValidOrderStatus,
   expenseAmount,
   expenseNotFound,
   orderNotFound,
   orderProducts,
+  supplierEmailTaken,
+  supplierNotFound,
   type ExpenseCategory,
+  type SupplierData,
 } from "../domain/purchasing";
 import type { PurchasingUnitOfWork } from "./ports";
 
@@ -131,4 +135,30 @@ export async function deleteExpense(
 ): Promise<void> {
   if (!(await deps.uow.run((tx) => tx.deleteExpense(expenseId)))) throw expenseNotFound();
   await deps.audit(actor.userId, "delete", "expense", expenseId);
+}
+
+export async function createSupplier(deps: PurchasingDeps, actor: Actor, data: SupplierData): Promise<number> {
+  assertCanManageSuppliers(actor.role);
+  return deps.uow.run(async (tx) => {
+    if (data.email && (await tx.supplierEmailInUse(data.email, null))) throw supplierEmailTaken();
+    return tx.insertSupplier(data);
+  });
+}
+
+export async function updateSupplier(
+  deps: PurchasingDeps,
+  actor: Actor,
+  supplierId: number,
+  data: SupplierData
+): Promise<void> {
+  assertCanManageSuppliers(actor.role);
+  await deps.uow.run(async (tx) => {
+    if (data.email && (await tx.supplierEmailInUse(data.email, supplierId))) throw supplierEmailTaken();
+    if (!(await tx.updateSupplier(supplierId, data))) throw supplierNotFound();
+  });
+}
+
+export async function deleteSupplier(deps: PurchasingDeps, actor: Actor, supplierId: number): Promise<void> {
+  assertCanManageSuppliers(actor.role);
+  if (!(await deps.uow.run((tx) => tx.deleteSupplier(supplierId)))) throw supplierNotFound();
 }

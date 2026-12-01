@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
 import { pool } from "@/config/db";
+import { createEmployee } from "@/core/staff/application/useCases";
+import { staffDeps } from "@/infrastructure/container";
+import { errorResponse, toEmployeeData } from "@/infrastructure/http/apiAdapter";
 
 export async function GET() {
   try {
@@ -27,48 +30,10 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const data = await request.json();
-    const {
-      first_name,
-      last_name,
-      email,
-      phone,
-      role
-    } = data;
-
-    const client = await pool.connect();
-    try {
-      // Check for unique email constraint
-      if (email) {
-        const emailCheck = await client.query(
-          'SELECT employee_id FROM employees WHERE email = $1',
-          [email]
-        );
-        if (emailCheck.rows.length > 0) {
-          return NextResponse.json(
-            { error: "El correo electrónico ya está registrado" },
-            { status: 400 }
-          );
-        }
-      }
-
-      const result = await client.query(
-        `INSERT INTO employees (
-          first_name, last_name, email, phone, role
-        ) VALUES ($1, $2, $3, $4, $5) 
-        RETURNING *`,
-        [first_name, last_name, email, phone, role]
-      );
-      
-      return NextResponse.json(result.rows[0]);
-    } finally {
-      client.release();
-    }
+    const employeeId = await createEmployee(staffDeps, toEmployeeData(await request.json()));
+    const { rows } = await pool.query("SELECT * FROM employees WHERE employee_id = $1", [employeeId]);
+    return NextResponse.json(rows[0]);
   } catch (error) {
-    console.error("Error creating employee:", error);
-    return NextResponse.json(
-      { error: "Error al crear el empleado" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Error al crear el empleado");
   }
 }

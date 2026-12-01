@@ -1,4 +1,4 @@
-import type { ExpenseCategory } from "../domain/purchasing";
+import type { ExpenseCategory, SupplierData } from "../domain/purchasing";
 
 // Persistencia de solicitudes de reposición y gastos, en una misma transacción.
 export interface PurchasingTransaction {
@@ -30,6 +30,11 @@ export interface PurchasingTransaction {
     }
   ): Promise<boolean>;
   deleteExpense(expenseId: number): Promise<boolean>;
+  // ¿Otro proveedor de la farmacia ya usa ese email?
+  supplierEmailInUse(email: string, exceptSupplierId: number | null): Promise<boolean>;
+  insertSupplier(data: SupplierData): Promise<number>;
+  updateSupplier(supplierId: number, data: SupplierData): Promise<boolean>;
+  deleteSupplier(supplierId: number): Promise<boolean>;
 }
 
 export interface PurchasingUnitOfWork {
