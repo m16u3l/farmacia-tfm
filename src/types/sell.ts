@@ -1,6 +1,7 @@
 import { Inventory } from './inventory';
+import type { PaymentMethod } from '@/core/sales/domain/sale';
 
-export type PaymentMethod = 'efectivo' | 'qr_transferencia';
+export type { PaymentMethod };
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   efectivo: 'Efectivo',

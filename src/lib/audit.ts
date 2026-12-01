@@ -1,6 +1,7 @@
 import { pool } from "@/config/db";
+import type { AuditAction } from "@/core/shared/ports";
 
-export type AuditAction = "create" | "update" | "delete" | "login";
+export type { AuditAction };
 
 /**
  * Registra un cambio en audit_log. Nunca lanza: un fallo al auditar no debe

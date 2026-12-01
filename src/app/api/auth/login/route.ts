@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { pool } from "@/config/db";
+import { platformPool, runAsTenant } from "@/config/db";
 import {
   verifyPassword,
   createSessionToken,
@@ -19,8 +19,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await pool.query(
-      `SELECT id, first_name, last_name, email, password_hash, role, is_active
+    // Sin sesión todavía no hay farmacia: se busca el email en todas (es único global).
+    const result = await platformPool.query(
+      `SELECT id, first_name, last_name, email, password_hash, role, is_active, tenant_id
        FROM users WHERE email = $1`,
       [String(email).toLowerCase().trim()]
     );
@@ -47,9 +48,12 @@ export async function POST(request: Request) {
       firstName: user.first_name,
       lastName: user.last_name,
       role: user.role,
+      tenantId: user.tenant_id,
     });
 
-    await logAudit(user.id, "login", "user", user.id, { email: user.email });
+    await runAsTenant(user.tenant_id, () =>
+      logAudit(user.id, "login", "user", user.id, { email: user.email })
+    );
 
     const response = NextResponse.json({
       id: user.id,

@@ -320,6 +320,8 @@ lines.append("-- Datos reales de inventario BioFarm — generado automáticament
 lines.append("-- Inventario_Farmacia_actual.xlsx (ver etl_review_report.csv para casos dudosos)")
 lines.append("-- =============================================================================")
 lines.append("BEGIN;\n")
+# Los datos van a la farmacia 1 (BioFarm) vía DEFAULT current_tenant_id().
+lines.append("SET LOCAL app.tenant_id = '1';\n")
 
 lines.append("-- Productos únicos (%d)" % len(products))
 lines.append("INSERT INTO products (product_id, name, description, category, type, dosage_form, unit, dosage_instructions, barcode, status) VALUES")

@@ -11,6 +11,7 @@ export interface SessionPayload {
   firstName: string;
   lastName: string;
   role: UserRole;
+  tenantId: number;
 }
 
 const SESSION_COOKIE = "biofarm_session";
@@ -50,6 +51,8 @@ export async function verifySessionToken(
 ): Promise<SessionPayload | null> {
   try {
     const { payload } = await jwtVerify(token, getSecretKey());
+    // Sesiones emitidas antes del multi-farmacia no traen tenantId: obligan a re-loguear.
+    if (typeof payload.tenantId !== "number") return null;
     return payload as unknown as SessionPayload;
   } catch {
     return null;

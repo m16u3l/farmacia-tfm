@@ -30,6 +30,7 @@ pnpm test:e2e:ui      # Playwright UI mode
 docker compose up -d postgres    # Postgres 16, auto-loads db/schema.sql on first init
 psql "$DB_CONNECTION" -f db/schema.sql              # (re)create schema from scratch
 psql "$DB_CONNECTION" -f db/seed_data_inventario.sql  # load real inventory seed data
+pnpm tenant:create "<farmacia>" <admin email> <password> "<nombre>" "<apellido>"  # onboard a new pharmacy
 ```
 
 `db/migrations/` holds incremental SQL to apply against an existing (e.g. Supabase production) database without dropping data — do not rerun `schema.sql` against a live DB that already has data.
@@ -51,11 +52,20 @@ Required env vars: `DB_CONNECTION` (Postgres connection string; SSL is auto-disa
 - See `db/AUTENTICACION.md` for the role/permission matrix, seeded accounts, and how auth was rolled out to this repo (written in Spanish, like most in-repo docs and DB comments).
 
 ### Database access pattern
-- `src/config/db.js` exports a single shared `pg` `Pool` (`pool`), configured from `DB_CONNECTION`.
+- `src/config/db.ts` exports `pool` (tenant-scoped, used by all API routes) and `platformPool` (table owner, bypasses RLS — only login, cron, scripts). `pool` reads the session cookie via `next/headers`, then pins each connection to `SET ROLE biofarm_app` + `app.tenant_id`; it throws if there is no session. Use `runAsTenant(id, fn)` to act as a pharmacy outside a request (login audit, cron per tenant).
 - API route handlers call `pool.connect()`, run parameterized queries directly (no ORM/query builder), and always `client.release()` in a `finally` block.
 - Mutations that create/update/delete typically call `logAudit(userId, action, entityType, entityId, details)` from `src/lib/audit.ts` afterward, writing to the `audit_log` table. Audit logging never throws — a failure there must not break the underlying operation.
 - Schema source of truth is `db/schema.sql` (tables: `users`, `products`, `suppliers`, `inventory`, `inventory_areas`, `inventory_movements`, `employees`, `orders`/`order_items`, `sells`/`sell_items`, `cash_register_closures`, `expenses`, `configuracion`, `audit_log`, `inventory_validations`/`inventory_validation_items`). Incremental changes go in `db/migrations/`.
 - `db/etl/build_seed.py` regenerates `db/seed_data_inventario.sql` from the source Excel inventory file (requires `pandas`, `openpyxl`); `db/etl_review_report.csv` documents row-level decisions made during that import.
+
+### Multi-tenant (SaaS)
+- Every table has `tenant_id` (default `current_tenant_id()`), isolated by the RLS policy `tenant_isolation` (applies to role `biofarm_app`), and FKs between tenant tables are composite `(tenant_id, col)` so a pharmacy can't reference another's rows. Queries therefore need **no** `WHERE tenant_id` — never add a bypass. See migrations 029 (expand) / 030 (contract: run only after deploying the tenant-aware code).
+- A new table must add `tenant_id INTEGER NOT NULL DEFAULT current_tenant_id() REFERENCES tenants`, `ENABLE ROW LEVEL SECURITY` and the `tenant_isolation` policy; uniqueness is per tenant (`(tenant_id, x)`). `users.email` is the only global unique (login identifies the pharmacy by email).
+- Sessions carry `tenantId`; tokens without it are rejected. `pool` relies on session-level `set_config`, so the DB pooler must be in session mode (Supabase :5432, not :6543).
+
+### Hexagonal core (incremental migration)
+- `src/core/` holds domain rules and use cases with no framework/DB imports (ESLint `no-restricted-imports` enforces it; only relative imports). `src/infrastructure/` holds adapters (`postgres/`), HTTP mapping (`http/apiAdapter.ts`: `DomainError` kind → 404/409/403) and the composition root (`container.ts`).
+- Migrated so far: sales commands (`POST /api/sells`, `PUT`/`DELETE /api/sells/[id]` → `src/core/sales`). GET handlers stay as direct read queries on purpose. Other domains still use the route-handler pattern above; migrate one bounded context at a time following `src/core/sales`.
 
 ### Frontend data flow
 - `src/services/[domain]Service.ts` wrap `fetch` calls to the domain's API routes; `src/services/api.ts` has a generic `apiRequest` helper.

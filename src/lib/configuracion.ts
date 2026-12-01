@@ -1,4 +1,4 @@
-import { Pool, PoolClient } from "pg";
+import type { QueryResult } from "pg";
 import { DEFAULT_THRESHOLDS } from "@/types/configuracion";
 
 export interface ConfiguracionThresholds {
@@ -8,7 +8,7 @@ export interface ConfiguracionThresholds {
 }
 
 export async function getConfiguracionThresholds(
-  client: Pool | PoolClient
+  client: { query(text: string): Promise<QueryResult> }
 ): Promise<ConfiguracionThresholds> {
   const result = await client.query(
     "SELECT low_stock_threshold, expiry_alert_days, validation_due_day FROM configuracion ORDER BY id LIMIT 1"

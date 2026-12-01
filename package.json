@@ -12,7 +12,8 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "tenant:create": "node --env-file-if-exists=.env.local db/scripts/create-tenant.mjs"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",
