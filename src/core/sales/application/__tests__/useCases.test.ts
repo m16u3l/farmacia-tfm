@@ -1,5 +1,7 @@
 import { DomainError } from "../../../shared/domainError";
-import type { Lot, SaleLine } from "../../domain/sale";
+import type { ClosureSummary } from "../../domain/cashClosure";
+import type { Lot, PaymentMethod, SaleLine } from "../../domain/sale";
+import { cancelCashClosure, closeCashRegister } from "../cashClosure";
 import type { SalesTransaction } from "../ports";
 import { cancelSale, registerSale, updateSale, type SalesDeps } from "../useCases";
 
@@ -20,10 +22,19 @@ function line(inventoryId: number, quantity: number, unitPrice = 5): SaleLine {
   return { inventoryId, quantity, unitPrice, subtotal: quantity * unitPrice };
 }
 
+interface FakeSale {
+  userId: number | null;
+  saleDate: Date;
+  closureId: number | null;
+  total: number;
+  paymentMethod: PaymentMethod;
+}
+
 // Fake en memoria: suficiente para probar las reglas de los casos de uso sin BD.
 function setup(lots: Lot[], opts: { earlierLot?: boolean } = {}) {
   const stock = new Map(lots.map((l) => [l.inventoryId, l.quantityAvailable]));
-  const sales = new Map<number, { closureId: number | null; total: number; paymentMethod: string }>();
+  const sales = new Map<number, FakeSale>();
+  const closures = new Map<number, { status: "closed" | "cancelled"; summary: ClosureSummary }>();
   const items = new Map<number, { inventoryId: number; quantity: number; unitCost: string | null }[]>();
   const recalculated: number[] = [];
   const audit = jest.fn().mockResolvedValue(undefined);
@@ -40,9 +51,10 @@ function setup(lots: Lot[], opts: { earlierLot?: boolean } = {}) {
       const sale = sales.get(id);
       return sale ? { closureId: sale.closureId } : null;
     },
-    async insertSale(_userId, paymentMethod) {
+    async insertSale(userId, paymentMethod) {
       const id = sales.size + 1;
-      sales.set(id, { closureId: null, total: 0, paymentMethod });
+      const saleDate = new Date(NOW.getTime() + id * 1000);
+      sales.set(id, { userId, saleDate, closureId: null, total: 0, paymentMethod });
       items.set(id, []);
       return id;
     },
@@ -70,10 +82,37 @@ function setup(lots: Lot[], opts: { earlierLot?: boolean } = {}) {
     async recalculateClosureTotals(closureId) {
       recalculated.push(closureId);
     },
+    async lockPendingSales(userId) {
+      return [...sales]
+        .filter(([, sale]) => sale.userId === userId && sale.closureId === null)
+        .map(([saleId, sale]) => ({
+          saleId,
+          saleDate: sale.saleDate,
+          total: sale.total,
+          paymentMethod: sale.paymentMethod,
+        }));
+    },
+    async insertClosure(_userId, summary) {
+      const id = closures.size + 1;
+      closures.set(id, { status: "closed", summary });
+      return id;
+    },
+    async assignSalesToClosure(closureId, saleIds) {
+      for (const id of saleIds) sales.get(id)!.closureId = closureId;
+    },
+    async cancelClosure(closureId) {
+      const closure = closures.get(closureId);
+      if (!closure || closure.status !== "closed") return false;
+      closure.status = "cancelled";
+      return true;
+    },
+    async releaseClosureSales(closureId) {
+      for (const sale of sales.values()) if (sale.closureId === closureId) sale.closureId = null;
+    },
   };
 
   const deps: SalesDeps = { uow: { run: (work) => work(tx) }, audit, now: () => NOW };
-  return { deps, stock, sales, items, recalculated, audit };
+  return { deps, stock, sales, items, closures, recalculated, audit };
 }
 
 const cajero = { userId: 3, role: "cajero" };
@@ -200,5 +239,72 @@ describe("cancelSale", () => {
     const { deps, audit } = setup([]);
     expect((await domainError(cancelSale(deps, admin, 5))).kind).toBe("not_found");
     expect(audit).not.toHaveBeenCalled();
+  });
+});
+
+describe("closeCashRegister", () => {
+  function sellAs(deps: SalesDeps, userId: number, paymentMethod: PaymentMethod, qty: number) {
+    return registerSale(deps, { userId, role: "cajero" }, {
+      paymentMethod,
+      lines: [line(7, qty)],
+      fefoConfirmed: true,
+    });
+  }
+
+  it("cierra solo las ventas pendientes del cajero y cuadra el efectivo", async () => {
+    const { deps, sales, closures, audit } = setup([lot({ inventoryId: 7, quantityAvailable: 100 })]);
+    const a = await sellAs(deps, 3, "efectivo", 2); // 10
+    const b = await sellAs(deps, 3, "qr_transferencia", 1); // 5
+    const other = await sellAs(deps, 4, "efectivo", 1);
+
+    const id = await closeCashRegister(deps, cajero, { countedCash: 8, notes: null });
+
+    const { summary } = closures.get(id)!;
+    expect(summary).toMatchObject({
+      saleIds: [a, b],
+      sellCount: 2,
+      totalAmount: 15,
+      totalEfectivo: 10,
+      totalQr: 5,
+      cashDifference: -2,
+      periodStart: sales.get(a)!.saleDate,
+      periodEnd: sales.get(b)!.saleDate,
+    });
+    expect(sales.get(a)!.closureId).toBe(id);
+    expect(sales.get(other)!.closureId).toBeNull();
+    expect(audit).toHaveBeenLastCalledWith(3, "create", "cash_register_closure", id, {
+      sell_count: 2,
+      total_amount: 15,
+      cash_difference: -2,
+    });
+
+    const again = await domainError(closeCashRegister(deps, cajero, { countedCash: 0, notes: null }));
+    expect(again.kind).toBe("invalid");
+    expect(again.message).toMatch(/No hay ventas pendientes/);
+  });
+
+  it("rechaza un efectivo contado inválido", async () => {
+    const { deps } = setup([]);
+    for (const countedCash of [Number.NaN, -1]) {
+      const error = await domainError(closeCashRegister(deps, cajero, { countedCash, notes: null }));
+      expect(error.kind).toBe("invalid");
+    }
+  });
+});
+
+describe("cancelCashClosure", () => {
+  it("solo admin anula, libera las ventas y no anula dos veces", async () => {
+    const { deps, sales } = setup([lot({ inventoryId: 7 })]);
+    const saleId = await registerSale(deps, cajero, {
+      paymentMethod: "efectivo",
+      lines: [line(7, 1)],
+      fefoConfirmed: true,
+    });
+    const closureId = await closeCashRegister(deps, cajero, { countedCash: 5, notes: null });
+
+    expect((await domainError(cancelCashClosure(deps, cajero, closureId))).kind).toBe("forbidden");
+    await cancelCashClosure(deps, admin, closureId);
+    expect(sales.get(saleId)!.closureId).toBeNull();
+    expect((await domainError(cancelCashClosure(deps, admin, closureId))).kind).toBe("conflict");
   });
 });

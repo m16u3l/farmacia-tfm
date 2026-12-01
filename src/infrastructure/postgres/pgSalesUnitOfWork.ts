@@ -128,6 +128,66 @@ function salesTransaction(client: PoolClient): SalesTransaction {
         [sell_count, total_amount, total_efectivo, total_qr_transferencia, closureId]
       );
     },
+
+    async lockPendingSales(userId) {
+      const { rows } = await client.query(
+        `SELECT sell_id, sell_date, total_amount, payment_method
+         FROM sells
+         WHERE user_id = $1 AND closure_id IS NULL
+         FOR UPDATE`,
+        [userId]
+      );
+      return rows.map((row) => ({
+        saleId: row.sell_id,
+        saleDate: row.sell_date,
+        total: Number(row.total_amount),
+        paymentMethod: row.payment_method,
+      }));
+    },
+
+    async insertClosure(userId, summary, notes) {
+      const { rows } = await client.query(
+        `INSERT INTO cash_register_closures
+          (user_id, period_start, period_end, sell_count, total_amount, total_efectivo,
+           total_qr_transferencia, counted_cash, cash_difference, notes)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING closure_id`,
+        [
+          userId,
+          summary.periodStart,
+          summary.periodEnd,
+          summary.sellCount,
+          summary.totalAmount,
+          summary.totalEfectivo,
+          summary.totalQr,
+          summary.countedCash,
+          summary.cashDifference,
+          notes,
+        ]
+      );
+      return rows[0].closure_id;
+    },
+
+    async assignSalesToClosure(closureId, saleIds) {
+      await client.query(`UPDATE sells SET closure_id = $1 WHERE sell_id = ANY($2::int[])`, [
+        closureId,
+        saleIds,
+      ]);
+    },
+
+    async cancelClosure(closureId, cancelledBy) {
+      const { rowCount } = await client.query(
+        `UPDATE cash_register_closures
+         SET status = 'cancelled', cancelled_by = $1, cancelled_at = NOW()
+         WHERE closure_id = $2 AND status = 'closed'`,
+        [cancelledBy, closureId]
+      );
+      return rowCount === 1;
+    },
+
+    async releaseClosureSales(closureId) {
+      await client.query(`UPDATE sells SET closure_id = NULL WHERE closure_id = $1`, [closureId]);
+    },
   };
 }
 

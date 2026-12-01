@@ -5,6 +5,7 @@ import type { SaleLine } from "@/core/sales/domain/sale";
 import type { SessionPayload } from "@/lib/auth";
 
 const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
+  invalid: 400,
   not_found: 404,
   conflict: 409,
   forbidden: 403,

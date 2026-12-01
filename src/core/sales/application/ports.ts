@@ -1,3 +1,4 @@
+import type { ClosureSummary, PendingSale } from "../domain/cashClosure";
 import type { Lot, PaymentMethod, SaleLine } from "../domain/sale";
 
 // Operaciones de persistencia que necesitan los casos de uso de ventas. Todas
@@ -25,6 +26,17 @@ export interface SalesTransaction {
   // delta > 0 suma unidades al lote, delta < 0 las descuenta.
   adjustStock(inventoryId: number, delta: number): Promise<void>;
   recalculateClosureTotals(closureId: number): Promise<void>;
+  // Ventas del usuario aún sin cierre, bloqueadas hasta el fin de la transacción.
+  lockPendingSales(userId: number | null): Promise<PendingSale[]>;
+  insertClosure(
+    userId: number | null,
+    summary: ClosureSummary,
+    notes: string | null
+  ): Promise<number>;
+  assignSalesToClosure(closureId: number, saleIds: number[]): Promise<void>;
+  // false si el cierre no existe o ya estaba anulado.
+  cancelClosure(closureId: number, cancelledBy: number | null): Promise<boolean>;
+  releaseClosureSales(closureId: number): Promise<void>;
 }
 
 export interface SalesUnitOfWork {
