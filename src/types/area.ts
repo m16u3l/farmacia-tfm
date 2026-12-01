@@ -1,5 +1,7 @@
-export const AREA_TYPES = ['sucursal', 'almacen', 'estante', 'apartado', 'otro'] as const;
-export type AreaType = typeof AREA_TYPES[number];
+import { AREA_TYPES, type AreaType } from '@/core/areas/domain/area';
+
+export { AREA_TYPES };
+export type { AreaType };
 
 export interface InventoryArea {
   area_id: number;

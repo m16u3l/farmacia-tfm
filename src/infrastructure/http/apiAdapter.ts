@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { DomainError, type DomainErrorKind } from "@/core/shared/domainError";
 import type { Actor } from "@/core/shared/ports";
+import type { AreaCommand } from "@/core/areas/application/useCases";
 import type { LotData } from "@/core/inventory/domain/lot";
 import type { SaleLine } from "@/core/sales/domain/sale";
 import type { SessionPayload } from "@/lib/auth";
@@ -62,5 +63,19 @@ export function toLotData(body: {
     areaId: body.area_id,
     purchasePrice: body.purchase_price,
     salePrice: body.sale_price,
+  };
+}
+
+export function toAreaCommand(body: {
+  name?: unknown;
+  type?: AreaCommand["type"];
+  parent_area_id?: number | null;
+  is_active?: boolean | null;
+}): AreaCommand {
+  return {
+    name: body.name,
+    type: body.type ?? null,
+    parentAreaId: body.parent_area_id ?? null,
+    isActive: body.is_active ?? null,
   };
 }

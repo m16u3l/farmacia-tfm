@@ -1,4 +1,4 @@
-import { assertNoCycleBatch } from '../inventoryAreas';
+import { assertNoCycleBatch } from '../area';
 
 // Almacén 1 ─ Estante 10 ─ Apartado 100; Estante 11 cuelga del almacén.
 const TREE = new Map<number, number | null>([
