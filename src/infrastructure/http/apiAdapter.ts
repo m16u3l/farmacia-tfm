@@ -5,6 +5,7 @@ import type { AreaCommand } from "@/core/areas/application/useCases";
 import type { LotData } from "@/core/inventory/domain/lot";
 import type { SaleLine } from "@/core/sales/domain/sale";
 import type { SessionPayload } from "@/lib/auth";
+import { foreignKeyError } from "@/infrastructure/postgres/pgErrors";
 
 const STATUS_BY_KIND: Record<DomainErrorKind, number> = {
   invalid: 400,
@@ -17,16 +18,18 @@ export function toActor(session: SessionPayload | null): Actor {
   return { userId: session?.userId ?? null, role: session?.role ?? null };
 }
 
-// Reglas de negocio → 4xx con su mensaje; cualquier otro error → 500 genérico.
+// Reglas de negocio (y violaciones de FK) → 4xx con su mensaje; cualquier
+// otro error → 500 genérico.
 export function errorResponse(
   error: unknown,
   fallbackMessage: string,
   headers?: HeadersInit
 ): NextResponse {
-  if (error instanceof DomainError) {
+  const domainError = error instanceof DomainError ? error : foreignKeyError(error);
+  if (domainError) {
     return NextResponse.json(
-      { error: error.message, ...(error.code ? { [error.code]: true } : {}) },
-      { status: STATUS_BY_KIND[error.kind], headers }
+      { error: domainError.message, ...(domainError.code ? { [domainError.code]: true } : {}) },
+      { status: STATUS_BY_KIND[domainError.kind], headers }
     );
   }
   console.error(fallbackMessage, error);
