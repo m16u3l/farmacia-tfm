@@ -1,4 +1,6 @@
-export type OrderStatus = 'pendiente' | 'comprado' | 'descartado';
+import type { OrderStatus } from '@/core/purchasing/domain/purchasing';
+
+export type { OrderStatus };
 
 // Solicitud de reposición: productos faltantes + nota. supplier_id y los
 // campos quantity/unit_price de los items solo existen en órdenes históricas

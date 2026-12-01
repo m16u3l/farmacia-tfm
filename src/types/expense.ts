@@ -1,4 +1,6 @@
-export type ExpenseCategory = 'administrativo' | 'orden_compra';
+import type { ExpenseCategory } from '@/core/purchasing/domain/purchasing';
+
+export type { ExpenseCategory };
 
 export const EXPENSE_CATEGORY_LABELS: Record<ExpenseCategory, string> = {
   administrativo: 'Administrativo',

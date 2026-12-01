@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { createOrder } from "@/core/purchasing/application/useCases";
+import { purchasingDeps } from "@/infrastructure/container";
+import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
 import { corsHeaders } from "@/lib/cors";
 
 export async function OPTIONS() {
@@ -44,55 +46,15 @@ export async function GET() {
 // POST - Crear nueva solicitud de reposición (productos faltantes + nota)
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { product_ids, note } = body;
-
-    if (!Array.isArray(product_ids) || product_ids.length === 0) {
-      return NextResponse.json(
-        { error: "Selecciona al menos un producto faltante" },
-        { status: 400 }
-      );
-    }
-
+    const { product_ids, note } = await request.json();
     const session = await getSessionFromRequest(request);
-    const client = await pool.connect();
-
-    try {
-      await client.query("BEGIN");
-
-      const orderResult = await client.query(
-        `INSERT INTO orders (status, note, created_by)
-         VALUES ('pendiente', $1, $2)
-         RETURNING *`,
-        [note || null, session?.userId ?? null]
-      );
-
-      const order = orderResult.rows[0];
-
-      const uniqueProductIds = [...new Set(product_ids)];
-      for (const productId of uniqueProductIds) {
-        await client.query(
-          `INSERT INTO order_items (order_id, product_id) VALUES ($1, $2)`,
-          [order.order_id, productId]
-        );
-      }
-
-      await client.query("COMMIT");
-
-      await logAudit(session?.userId ?? null, "create", "order", order.order_id, { product_ids, note });
-
-      return NextResponse.json(order, { status: 201 });
-    } catch (error) {
-      await client.query("ROLLBACK");
-      throw error;
-    } finally {
-      client.release();
-    }
+    const orderId = await createOrder(purchasingDeps, toActor(session), {
+      productIds: product_ids,
+      note: note ?? null,
+    });
+    const { rows } = await pool.query("SELECT * FROM orders WHERE order_id = $1", [orderId]);
+    return NextResponse.json(rows[0], { status: 201 });
   } catch (error) {
-    console.error("Error al crear orden:", error);
-    return NextResponse.json(
-      { error: "Error al crear orden" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Error al crear orden");
   }
 }

@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { pool } from "@/config/db";
 import { getSessionFromRequest } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
+import { createExpense } from "@/core/purchasing/application/useCases";
+import { purchasingDeps } from "@/infrastructure/container";
+import { errorResponse, toActor } from "@/infrastructure/http/apiAdapter";
 
 // El acceso a /api/expenses ya queda restringido a admin por el middleware
 // (roleCanAccessApi): /expenses no está en las secciones de los demás roles.
@@ -35,54 +37,18 @@ export async function GET() {
 // POST - Registrar un gasto
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const { category, amount, expense_date, description, order_id } = body;
-
-    if (!["administrativo", "orden_compra"].includes(category)) {
-      return NextResponse.json({ error: "Categoría inválida" }, { status: 400 });
-    }
-    const parsedAmount = Number(amount);
-    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-      return NextResponse.json(
-        { error: "El monto debe ser mayor a 0" },
-        { status: 400 }
-      );
-    }
-
+    const { category, amount, expense_date, description, order_id } = await request.json();
     const session = await getSessionFromRequest(request);
-    const client = await pool.connect();
-    try {
-      const result = await client.query(
-        `INSERT INTO expenses (category, amount, expense_date, description, order_id, created_by)
-         VALUES ($1, $2, COALESCE($3, CURRENT_DATE), $4, $5, $6)
-         RETURNING *`,
-        [
-          category,
-          parsedAmount,
-          expense_date || null,
-          description || null,
-          order_id ?? null,
-          session?.userId ?? null,
-        ]
-      );
-
-      const expense = result.rows[0];
-
-      await logAudit(session?.userId ?? null, "create", "expense", expense.expense_id, {
-        category,
-        amount: parsedAmount,
-        order_id: order_id ?? null,
-      });
-
-      return NextResponse.json(expense, { status: 201 });
-    } finally {
-      client.release();
-    }
+    const expenseId = await createExpense(purchasingDeps, toActor(session), {
+      category: category ?? null,
+      amount,
+      expenseDate: expense_date || null,
+      description: description || null,
+      orderId: order_id ?? null,
+    });
+    const { rows } = await pool.query("SELECT * FROM expenses WHERE expense_id = $1", [expenseId]);
+    return NextResponse.json(rows[0], { status: 201 });
   } catch (error) {
-    console.error("Error al registrar gasto:", error);
-    return NextResponse.json(
-      { error: "Error al registrar gasto" },
-      { status: 500 }
-    );
+    return errorResponse(error, "Error al registrar gasto");
   }
 }
