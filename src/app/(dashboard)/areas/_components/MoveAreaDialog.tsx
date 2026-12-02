@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Button,
   Dialog,
@@ -30,11 +30,12 @@ interface MoveAreaDialogProps {
  */
 export function MoveAreaDialog({ area, areas, onClose, onConfirm }: MoveAreaDialogProps) {
   const fullScreen = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
-  const [parentId, setParentId] = useState<string>("");
-
-  useEffect(() => {
+  const [parentId, setParentId] = useState(area?.parent_area_id ? String(area.parent_area_id) : "");
+  const [prevArea, setPrevArea] = useState(area);
+  if (prevArea !== area) {
+    setPrevArea(area);
     setParentId(area?.parent_area_id ? String(area.parent_area_id) : "");
-  }, [area]);
+  }
 
   if (!area) return null;
 

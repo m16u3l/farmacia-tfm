@@ -25,37 +25,31 @@ export function useUsers() {
   }, []);
 
   const saveUsuario = async (formData: UserFormData, isEditing: boolean) => {
-    try {
-      const url = isEditing ? `/api/users/${formData.id}` : "/api/users";
-      const method = isEditing ? "PUT" : "POST";
+    const url = isEditing ? `/api/users/${formData.id}` : "/api/users";
+    const method = isEditing ? "PUT" : "POST";
 
-      const response = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
+    const response = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(formData),
+    });
 
-      if (!response.ok) throw new Error("Error al guardar usuario");
-      await fetchUsers();
-      return true;
-    } catch (error) {
-      console.error("Error saving usuario:", error);
-      return false;
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.error || "Error al guardar usuario");
     }
+    await fetchUsers();
   };
 
   const deleteUsuario = async (id: number) => {
-    try {
-      const response = await fetch(`/api/users/${id}`, {
-        method: "DELETE",
-      });
-      if (!response.ok) throw new Error("Error al eliminar usuario");
-      await fetchUsers();
-      return true;
-    } catch (error) {
-      console.error("Error deleting usuario:", error);
-      return false;
+    const response = await fetch(`/api/users/${id}`, {
+      method: "DELETE",
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.error || "Error al eliminar usuario");
     }
+    await fetchUsers();
   };
 
   return {

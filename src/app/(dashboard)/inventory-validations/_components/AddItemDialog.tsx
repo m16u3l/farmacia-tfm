@@ -1,6 +1,6 @@
 "use client";
 import { formatDate } from "@/utils/dateUtils";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Autocomplete,
@@ -56,7 +56,9 @@ export function AddItemDialog({
   const [salePrice, setSalePrice] = useState("");
   const [notes, setNotes] = useState("");
 
-  useEffect(() => {
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
     if (open) {
       setProduct(null);
       setLotSelection(NEW_LOT);
@@ -67,7 +69,7 @@ export function AddItemDialog({
       setSalePrice("");
       setNotes("");
     }
-  }, [open]);
+  }
 
   // Lotes del producto elegido que aún no forman parte de la validación —
   // candidatos a "estaba registrado en otra parte, pero físicamente está aquí".

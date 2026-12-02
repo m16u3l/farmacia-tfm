@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -42,12 +42,15 @@ export function AlertThresholdsDialog({
   const [lowStock, setLowStock] = useState("");
   const [expiryDays, setExpiryDays] = useState("");
 
-  useEffect(() => {
+  // undefined: fuerza a sembrar también en el primer render.
+  const [prev, setPrev] = useState<{ open: boolean; item: typeof item } | undefined>(undefined);
+  if (prev?.open !== open || prev?.item !== item) {
+    setPrev({ open, item });
     if (open && item) {
       setLowStock(toField(item.product_low_stock_threshold));
       setExpiryDays(toField(item.product_expiry_alert_days));
     }
-  }, [open, item]);
+  }
 
   if (!item) return null;
 

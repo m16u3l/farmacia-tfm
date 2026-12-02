@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Dialog,
   DialogTitle,
@@ -30,14 +30,16 @@ export function TransferDialog({ open, item, areas, onClose, onSubmit }: Transfe
   const [reason, setReason] = useState<TransferReason | "">("");
   const [notes, setNotes] = useState("");
 
-  useEffect(() => {
+  const [prev, setPrev] = useState({ open, item });
+  if (prev.open !== open || prev.item !== item) {
+    setPrev({ open, item });
     if (open) {
       setDestinationAreaId("");
       setQuantity(0);
       setReason("");
       setNotes("");
     }
-  }, [open, item]);
+  }
 
   if (!item) return null;
 

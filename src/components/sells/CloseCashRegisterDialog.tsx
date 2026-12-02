@@ -39,14 +39,21 @@ export function CloseCashRegisterDialog({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [prevOpen, setPrevOpen] = useState(false);
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setSummary(null);
+      setCountedCash("");
+      setNotes("");
+      setQrConfirmed(false);
+      setError(null);
+      setLoadingSummary(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setSummary(null);
-    setCountedCash("");
-    setNotes("");
-    setQrConfirmed(false);
-    setError(null);
-    setLoadingSummary(true);
     getPendingSummary()
       .then(setSummary)
       .catch(() => setError("Error al obtener las ventas pendientes de cierre"))

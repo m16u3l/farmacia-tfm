@@ -146,11 +146,13 @@ export default function ReportsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; la regla no distingue el setState posterior al await
     fetchDailySalesHistory();
     fetchMonthlySales();
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; la regla no distingue el setState posterior al await
     fetchSelectedDaySales(selectedDate);
   }, [selectedDate]);
 

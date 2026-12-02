@@ -55,14 +55,16 @@ export function VerifyItemDialog({ open, item, onClose, onSubmit }: VerifyItemDi
 
   // Cada vez que se abre para un ítem nuevo, sembrar el borrador con el valor
   // previamente registrado (o la cantidad/fecha esperada si aún no se verificó).
-  useEffect(() => {
+  const [prevItem, setPrevItem] = useState<typeof item | undefined>(undefined);
+  if (prevItem !== item) {
+    setPrevItem(item);
     if (item) {
       setQuantityInput(String(item.actual_quantity ?? item.expected_quantity));
       setExpiryInput(toDateInputValue(item.actual_expiry_date ?? item.expiry_date));
       setNotes(item.notes || "");
       setDiscrepancyReason(item.discrepancy_reason || "");
     }
-  }, [item]);
+  }
 
   if (!item) return null;
 

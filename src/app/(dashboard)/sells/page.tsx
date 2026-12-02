@@ -75,6 +75,7 @@ export default function SellsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; la regla no distingue el setState posterior al await
     fetchSells();
   }, []);
 

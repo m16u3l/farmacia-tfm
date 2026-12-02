@@ -147,6 +147,7 @@ export function AreaMapTab({
   // Al cambiar de nivel o al llegar datos nuevos del servidor se descarta el
   // borrador: no hay cambios sin guardar que preservar entre niveles.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- el borrador también vive en un ref, que no se puede reiniciar durante el render
     setDraft(null);
     draftRef.current = null;
     setReparented(new Map());

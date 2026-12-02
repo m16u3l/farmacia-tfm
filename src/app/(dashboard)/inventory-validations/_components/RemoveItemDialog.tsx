@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Box,
@@ -45,14 +45,16 @@ export function RemoveItemDialog({ open, item, areas, currentAreaId, onClose, on
   const [discrepancyReason, setDiscrepancyReason] = useState<DiscrepancyReason | "">("");
   const [notes, setNotes] = useState("");
 
-  useEffect(() => {
+  const [prevItem, setPrevItem] = useState(item);
+  if (prevItem !== item) {
+    setPrevItem(item);
     if (item) {
       setOutcome("moved");
       setDestinationAreaId("");
       setDiscrepancyReason("");
       setNotes("");
     }
-  }, [item]);
+  }
 
   if (!item) return null;
 

@@ -180,10 +180,12 @@ export default function InventoryValidationsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; la regla no distingue el setState posterior al await
     fetchInventory();
     fetchProducts();
     fetchAreas();
     resumeInProgressSession();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al montar
   }, []);
 
   const getProductName = (productId: number) => {

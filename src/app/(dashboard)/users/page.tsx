@@ -8,6 +8,7 @@ import {
   IconButton,
   Typography,
   Skeleton,
+  Snackbar,
   useMediaQuery,
 } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
@@ -57,6 +58,7 @@ export default function UsersPage() {
   const [openDialog, setOpenDialog] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [employees, setEmployees] = useState<Employee[]>([]);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [formData, setFormData] = useState<UserFormData>({
     first_name: "",
     last_name: "",
@@ -78,15 +80,18 @@ export default function UsersPage() {
 
   useEffect(() => {
     fetchUsers();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; la regla no distingue el setState posterior al await
     fetchEmployees();
   }, [fetchUsers]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const success = await saveUsuario(formData, isEditing);
-    if (success) {
+    try {
+      await saveUsuario(formData, isEditing);
       setOpenDialog(false);
       resetForm();
+    } catch (err) {
+      setActionError((err as Error).message);
     }
   };
 
@@ -102,7 +107,11 @@ export default function UsersPage() {
       message: "¿Está seguro de eliminar este usuario? Perderá el acceso al sistema.",
     });
     if (confirmed) {
-      await deleteUsuario(id);
+      try {
+        await deleteUsuario(id);
+      } catch (err) {
+        setActionError((err as Error).message);
+      }
     }
   };
 
@@ -227,6 +236,18 @@ export default function UsersPage() {
         onSubmit={handleSubmit}
         onChange={handleFormChange}
       />
+
+      <Snackbar
+        open={actionError !== null}
+        autoHideDuration={6000}
+        onClose={() => setActionError(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
+      >
+        <Alert severity="error" onClose={() => setActionError(null)} variant="filled">
+          {actionError}
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

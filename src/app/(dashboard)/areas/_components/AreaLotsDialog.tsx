@@ -82,6 +82,7 @@ export function AreaLotsDialog({ area, directLots, subtreeLots, onClose }: AreaL
   // El padre monta un diálogo por área (key), así que el estado inicial ya es
   // el correcto: se parte siempre del área misma y sin búsqueda previa.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- carga al montar; el mismo load sirve para reintentar
     load();
   }, [load]);
 
