@@ -27,7 +27,7 @@ import { Sell, SellFormData, PAYMENT_METHOD_LABELS, PaymentMethod } from "@/type
 import { SellForm } from "@/components/sells/SellForm";
 import { CloseCashRegisterDialog } from "@/components/sells/CloseCashRegisterDialog";
 import { useSells } from "@/hooks/useSells";
-import { useCashRegisterClosures } from "@/hooks/useCashRegisterClosures";
+import { getPendingClosureSummary, postClosure } from "@/hooks/useCashRegisterClosures";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -58,7 +58,6 @@ export default function SellsPage() {
   const { createSell, updateSell, deleteSell } = useSells();
   const { confirm, confirmDialog } = useConfirmDialog();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
-  const { getPendingSummary, createClosure } = useCashRegisterClosures();
   const { user } = useCurrentUser();
   const isAdmin = user?.role === "admin";
 
@@ -459,9 +458,9 @@ export default function SellsPage() {
       <CloseCashRegisterDialog
         open={openCloseCajaDialog}
         onClose={() => setOpenCloseCajaDialog(false)}
-        getPendingSummary={getPendingSummary}
+        getPendingSummary={getPendingClosureSummary}
         onConfirm={async (data) => {
-          await createClosure(data);
+          await postClosure(data);
           setSnackbar({
             open: true,
             message: "Caja cerrada exitosamente",

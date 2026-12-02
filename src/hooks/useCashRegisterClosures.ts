@@ -1,9 +1,29 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import type {
   CashRegisterClosure,
   CashRegisterClosureFormData,
   PendingClosureSummary,
 } from "@/types";
+
+// Sueltas (sin estado) para que el TPV pueda cerrar caja sin descargar la lista de cierres.
+export async function getPendingClosureSummary(): Promise<PendingClosureSummary> {
+  const response = await fetch("/api/cash-register-closures/pending");
+  if (!response.ok) throw new Error("Error al obtener el resumen de cierre pendiente");
+  return response.json();
+}
+
+export async function postClosure(data: CashRegisterClosureFormData) {
+  const response = await fetch("/api/cash-register-closures", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.error || "Error al cerrar la caja");
+  }
+}
 
 export function useCashRegisterClosures() {
   const [closures, setClosures] = useState<CashRegisterClosure[]>([]);
@@ -28,25 +48,9 @@ export function useCashRegisterClosures() {
     fetchClosures();
   }, []);
 
-  // Estable entre renders: CloseCashRegisterDialog y la página lo usan como dependencia de efectos.
-  const getPendingSummary = useCallback(async (): Promise<PendingClosureSummary> => {
-    const response = await fetch("/api/cash-register-closures/pending");
-    if (!response.ok) throw new Error("Error al obtener el resumen de cierre pendiente");
-    return response.json();
-  }, []);
-
   const createClosure = async (data: CashRegisterClosureFormData) => {
     try {
-      const response = await fetch("/api/cash-register-closures", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(body?.error || "Error al cerrar la caja");
-      }
+      await postClosure(data);
       await fetchClosures();
     } catch (err) {
       setError(err instanceof Error ? err : new Error("Error desconocido"));
@@ -76,7 +80,8 @@ export function useCashRegisterClosures() {
     isLoading,
     error,
     fetchClosures,
-    getPendingSummary,
+    // Estable entre renders: CloseCashRegisterDialog y la página lo usan como dependencia de efectos.
+    getPendingSummary: getPendingClosureSummary,
     createClosure,
     cancelClosure,
   };
