@@ -1,16 +1,29 @@
 import { createTheme } from "@mui/material/styles";
 import type {} from "@mui/x-data-grid/themeAugmentation";
+import { esES as coreEsES } from "@mui/material/locale";
+import { esES as dataGridEsES } from "@mui/x-data-grid/locales";
 import { fluidFontSize } from "@/utils/fluidType";
 
-// Paleta profesional para farmacia: verde-azulado (salud, confianza) como
-// color principal y un acento cálido para llamadas a la acción / urgencias.
+// Sistema visual "Mostrador": verde clínico de BioFarm, barra lateral oscura
+// y superficies blancas para los datos. Los colores de estado (warning/error/
+// info/success) solo se usan para avisos de stock, vencimiento y pago.
+const HEADING_FONT = "var(--font-manrope), var(--font-inter), system-ui, sans-serif";
+
+// Pares fondo suave + texto oscuro (contraste ≥ 4.5:1) para chips de estado.
+const SOFT = {
+  success: { bg: "#E3F1EC", fg: "#0B6B58" },
+  warning: { bg: "#FDF1DF", fg: "#8A4B06" },
+  error: { bg: "#FCE8E6", fg: "#A8231A" },
+  info: { bg: "#E6EEFB", fg: "#1D4FA3" },
+} as const;
+
 const theme = createTheme({
   palette: {
     mode: "light",
     primary: {
-      main: "#0E7C66",
-      light: "#3F9C8A",
-      dark: "#0A5C4C",
+      main: "#0B6B58",
+      light: "#2FB592",
+      dark: "#08503F",
       contrastText: "#FFFFFF",
     },
     secondary: {
@@ -20,54 +33,72 @@ const theme = createTheme({
       contrastText: "#FFFFFF",
     },
     error: {
-      main: "#D32F2F",
+      main: "#B42318",
+    },
+    warning: {
+      main: "#B45309",
+    },
+    info: {
+      main: "#1D4FA3",
     },
     success: {
-      main: "#2E7D32",
+      main: "#0B6B58",
     },
     background: {
-      default: "#F5F7F7",
+      default: "#F4F7F6",
       paper: "#FFFFFF",
     },
     text: {
-      primary: "#1B2A27",
-      secondary: "#5B6E69",
+      primary: "#12211E",
+      secondary: "#55665F",
     },
-    divider: "rgba(14, 124, 102, 0.12)",
+    divider: "#E1E8E6",
   },
   shape: {
     borderRadius: 12,
   },
   typography: {
-    fontFamily: "var(--font-geist-sans)",
+    fontFamily: "var(--font-inter), system-ui, sans-serif",
     h1: {
+      fontFamily: HEADING_FONT,
       fontSize: fluidFontSize(2.1, 2.75),
-      fontWeight: 700,
+      fontWeight: 800,
       letterSpacing: "-0.02em",
     },
     h2: {
+      fontFamily: HEADING_FONT,
       fontSize: fluidFontSize(1.75, 2.1),
-      fontWeight: 700,
-      letterSpacing: "-0.01em",
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
     },
     h3: {
-      fontSize: fluidFontSize(1.5, 1.75),
-      fontWeight: 700,
+      fontFamily: HEADING_FONT,
+      fontSize: fluidFontSize(1.5, 2),
+      fontWeight: 800,
+      letterSpacing: "-0.02em",
     },
     h4: {
+      fontFamily: HEADING_FONT,
       fontSize: fluidFontSize(1.3, 1.5),
-      fontWeight: 700,
+      fontWeight: 800,
+      letterSpacing: "-0.01em",
     },
     h5: {
+      fontFamily: HEADING_FONT,
       fontSize: fluidFontSize(1.125, 1.25),
-      fontWeight: 600,
+      fontWeight: 700,
     },
     h6: {
+      fontFamily: HEADING_FONT,
       fontSize: fluidFontSize(1, 1.125),
-      fontWeight: 600,
+      fontWeight: 700,
     },
     subtitle1: {
-      color: "#5B6E69",
+      color: "#55665F",
+    },
+    overline: {
+      fontWeight: 700,
+      letterSpacing: "0.08em",
     },
     button: {
       fontWeight: 600,
@@ -113,7 +144,7 @@ const theme = createTheme({
     MuiCssBaseline: {
       styleOverrides: {
         body: {
-          backgroundColor: "#F5F7F7",
+          backgroundColor: "#F4F7F6",
         },
       },
     },
@@ -131,15 +162,18 @@ const theme = createTheme({
           },
         },
         contained: {
-          boxShadow: "0px 2px 6px rgba(16, 40, 34, 0.15)",
+          boxShadow: "none",
           "&:hover": {
-            boxShadow: "0px 4px 12px rgba(16, 40, 34, 0.2)",
+            boxShadow: "none",
           },
         },
         outlined: {
-          borderWidth: 1.5,
+          borderColor: "#C9D6D2",
+          color: "#12211E",
+          backgroundColor: "#FFFFFF",
           "&:hover": {
-            borderWidth: 1.5,
+            borderColor: "#9DB3AD",
+            backgroundColor: "#F4F7F6",
           },
         },
       },
@@ -149,6 +183,7 @@ const theme = createTheme({
         root: {
           minWidth: 44,
           minHeight: 44,
+          borderRadius: 10,
           "@media (max-width:600px)": {
             minWidth: 48,
             minHeight: 48,
@@ -173,7 +208,11 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           "& .MuiOutlinedInput-root": {
-            borderRadius: 8,
+            borderRadius: 10,
+            backgroundColor: "#FFFFFF",
+          },
+          "& .MuiOutlinedInput-notchedOutline": {
+            borderColor: "#C9D6D2",
           },
           "& .MuiInputBase-root": {
             minHeight: 44,
@@ -190,42 +229,85 @@ const theme = createTheme({
           backgroundImage: "none",
         },
         rounded: {
-          borderRadius: 14,
+          borderRadius: 16,
         },
         elevation1: {
-          boxShadow: "0px 1px 3px rgba(16, 40, 34, 0.08)",
-          border: "1px solid rgba(14, 124, 102, 0.08)",
+          boxShadow: "none",
+          border: "1px solid #E1E8E6",
         },
       },
     },
     MuiCard: {
+      defaultProps: {
+        elevation: 0,
+      },
       styleOverrides: {
         root: {
-          borderRadius: 14,
-          border: "1px solid rgba(14, 124, 102, 0.08)",
+          borderRadius: 16,
+          border: "1px solid #E1E8E6",
         },
       },
     },
     MuiChip: {
       styleOverrides: {
         root: {
+          fontWeight: 700,
+          borderRadius: 6,
+        },
+      },
+      variants: (Object.keys(SOFT) as (keyof typeof SOFT)[]).map((color) => ({
+        props: { variant: "filled" as const, color },
+        style: {
+          backgroundColor: SOFT[color].bg,
+          color: SOFT[color].fg,
+          "& .MuiChip-icon": { color: SOFT[color].fg },
+        },
+      })),
+    },
+    MuiTabs: {
+      styleOverrides: {
+        root: {
+          display: "inline-flex",
+          maxWidth: "100%",
+          minHeight: 44,
+          padding: 4,
+          borderRadius: 10,
+          backgroundColor: "#E7EEEC",
+        },
+        indicator: {
+          display: "none",
+        },
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: {
+          minHeight: 36,
+          padding: "0 14px",
+          borderRadius: 7,
+          textTransform: "none",
           fontWeight: 600,
-          borderRadius: 8,
+          fontSize: "0.8125rem",
+          color: "#3E4F4A",
+          "&.Mui-selected": {
+            color: "#12211E",
+            backgroundColor: "#FFFFFF",
+            boxShadow: "0px 1px 2px rgba(18, 33, 30, 0.12)",
+          },
         },
       },
     },
     MuiAppBar: {
       styleOverrides: {
         root: {
-          boxShadow: "0px 2px 4px -1px rgba(0,0,0,0.2)",
+          boxShadow: "none",
         },
       },
     },
     MuiDrawer: {
       styleOverrides: {
         paper: {
-          borderRight: "1px solid rgba(14, 124, 102, 0.1)",
-          backgroundColor: "#FFFFFF",
+          borderRight: "none",
         },
       },
     },
@@ -233,8 +315,10 @@ const theme = createTheme({
       styleOverrides: {
         head: {
           fontWeight: 700,
-          backgroundColor: "#EAF3F0",
-          color: "#0A5C4C",
+          fontSize: "0.75rem",
+          textTransform: "uppercase",
+          letterSpacing: "0.05em",
+          color: "#55665F",
         },
       },
     },
@@ -242,27 +326,31 @@ const theme = createTheme({
       styleOverrides: {
         root: {
           border: "none",
-          borderRadius: 12,
-          "--DataGrid-rowBorderColor": "rgba(14, 124, 102, 0.08)",
+          borderRadius: 16,
+          "--DataGrid-rowBorderColor": "#EEF2F1",
+          "--DataGrid-containerBackground": "#FFFFFF",
         },
         columnHeaders: {
-          backgroundColor: "#EAF3F0",
           borderRadius: 0,
         },
         columnHeaderTitle: {
           fontWeight: 700,
-          color: "#0A5C4C",
+          fontSize: "0.75rem",
+          textTransform: "uppercase",
+          letterSpacing: "0.05em",
+          color: "#55665F",
         },
       },
     },
     MuiDialogTitle: {
       styleOverrides: {
         root: {
-          fontWeight: 700,
+          fontFamily: HEADING_FONT,
+          fontWeight: 800,
         },
       },
     },
   },
-});
+}, dataGridEsES, coreEsES);
 
 export default theme;

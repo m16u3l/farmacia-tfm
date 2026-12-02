@@ -52,7 +52,7 @@ export function TransferDialog({ open, item, areas, onClose, onSubmit }: Transfe
   return (
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
-        <DialogTitle>Transferir Inventario</DialogTitle>
+        <DialogTitle>Transferir lote</DialogTitle>
         <DialogContent>
           <Typography variant="body2" gutterBottom sx={{ mb: 2 }}>
             <strong>Cantidad disponible:</strong> {item.quantity_available}

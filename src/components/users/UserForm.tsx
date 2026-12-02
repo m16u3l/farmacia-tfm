@@ -41,7 +41,7 @@ export function UserForm({
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={onSubmit}>
         <DialogTitle>
-          {isEditing ? "Editar Usuario" : "Nuevo Usuario"}
+          {isEditing ? "Editar usuario" : "Nuevo usuario"}
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>

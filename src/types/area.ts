@@ -3,6 +3,14 @@ import { AREA_TYPES, type AreaType } from '@/core/areas/domain/area';
 export { AREA_TYPES };
 export type { AreaType };
 
+export const AREA_TYPE_LABELS: Record<AreaType, string> = {
+  sucursal: 'Sucursal',
+  almacen: 'Almacén',
+  estante: 'Estante',
+  apartado: 'Apartado',
+  otro: 'Otro',
+};
+
 export interface InventoryArea {
   area_id: number;
   name: string;

@@ -157,18 +157,18 @@ export function HistoryTab({ areas, onNotify }: HistoryTabProps) {
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Tipo</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Área</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Estado</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Iniciado</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Completado</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Ajustes</TableCell>
-              <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Acciones</TableCell>
+              <TableCell>Tipo</TableCell>
+              <TableCell>Área</TableCell>
+              <TableCell>Estado</TableCell>
+              <TableCell>Iniciado</TableCell>
+              <TableCell>Completado</TableCell>
+              <TableCell>Ajustes</TableCell>
+              <TableCell>Acciones</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {filtered.map((session) => (
-              <TableRow key={session.validation_id} sx={{ "&:nth-of-type(even)": { bgcolor: "action.hover" } }}>
+              <TableRow key={session.validation_id}>
                 <TableCell>{VALIDATION_TYPE_LABELS[session.type]}</TableCell>
                 <TableCell>{session.area_name || "—"}</TableCell>
                 <TableCell>

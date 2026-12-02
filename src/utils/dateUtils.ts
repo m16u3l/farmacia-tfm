@@ -4,7 +4,8 @@
 
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
-  const d = value instanceof Date ? value : new Date(value);
+  // "YYYY-MM-DD" sin hora: new Date() lo toma como medianoche UTC y en husos negativos mostraba el día anterior.
+  const d = value instanceof Date ? value : new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00` : value);
   if (Number.isNaN(d.getTime())) return "—";
   const dd = String(d.getDate()).padStart(2, "0");
   const mm = String(d.getMonth() + 1).padStart(2, "0");

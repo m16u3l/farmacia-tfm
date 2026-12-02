@@ -16,7 +16,7 @@ import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import DriveFileMoveOutlinedIcon from "@mui/icons-material/DriveFileMoveOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
-import { AreaCoverage, InventoryArea } from "@/types";
+import { AREA_TYPE_LABELS, AreaCoverage, InventoryArea } from "@/types";
 import { COVERAGE_STATUS_LABELS } from "@/utils/validationLabels";
 
 interface AreaSheetProps {
@@ -83,7 +83,7 @@ export function AreaSheet({
               </Typography>
             )}
             <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", mt: 1 }}>
-              <Chip label={area.type} size="small" variant="outlined" />
+              <Chip label={AREA_TYPE_LABELS[area.type]} size="small" variant="outlined" />
               {statusInfo && <Chip label={statusInfo.label} color={statusInfo.color} size="small" />}
               {!area.is_active && <Chip label="Inactiva" size="small" />}
             </Box>

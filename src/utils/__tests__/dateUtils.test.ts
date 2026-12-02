@@ -1,4 +1,10 @@
-import { getPeriodRange, toISODate } from "@/utils/dateUtils";
+import { formatDate, getPeriodRange, toISODate } from "@/utils/dateUtils";
+
+describe("formatDate", () => {
+  it("una fecha sin hora conserva su día en cualquier huso horario", () => {
+    expect(formatDate("2026-12-01")).toBe("01/12/2026");
+  });
+});
 
 // Se pasa la fecha "hoy" explícitamente para que los tests no dependan del día
 // en que se corren. Se construyen con new Date(y, m, d) (hora local) porque

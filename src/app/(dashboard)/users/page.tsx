@@ -4,9 +4,9 @@ import { useState, useEffect } from "react";
 import {
   Box,
   Button,
+  Card,
   IconButton,
   Typography,
-  Paper,
   Skeleton,
   useMediaQuery,
 } from "@mui/material";
@@ -15,7 +15,6 @@ import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import GroupsIcon from "@mui/icons-material/GroupsOutlined";
 import { UserForm } from "@/components/users/UserForm";
 import { User, UserFormData } from "@/types/user";
 import { Employee } from "@/types/employee";
@@ -24,10 +23,16 @@ import { useUsers } from "@/hooks/useUsers";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
-import { fluidFontSize } from "@/utils/fluidType";
+import { MobileRecordList } from "@/components/common/MobileRecordList";
 import Chip from "@mui/material/Chip";
 import Alert from "@mui/material/Alert";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { ROLE_LABELS, type UserRole } from "@/lib/permissions";
+
+const ROLE_CHIP_COLOR: Record<UserRole, "info" | "success" | "default"> = {
+  admin: "info",
+  farmaceutico: "success",
+  cajero: "default",
+};
 
 function LoadingState() {
   return (
@@ -133,45 +138,62 @@ export default function UsersPage() {
     return <LoadingState />;
   }
 
+  const openCreate = () => {
+    resetForm();
+    setOpenDialog(true);
+  };
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-        <PageHeader
-          title="Usuarios"
-          subtitle="Cuentas con acceso al sistema"
-          icon={<GroupsIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={() => {
-                resetForm();
-                setOpenDialog(true);
-              }}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              Nuevo usuario
-            </Button>
-          }
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Usuarios"
+        subtitle={`${users.length} cuentas con acceso al sistema`}
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Nuevo usuario
+          </Button>
+        }
+      />
+
+      <Alert severity="info" sx={{ mb: 2, mt: -1 }}>
+        Un <b>usuario</b> es la cuenta de acceso al sistema (correo, contraseña, rol). Un{" "}
+        <b>empleado</b> es la ficha de RR.HH. de la persona. Vincula ambos al crear el
+        usuario si esa persona también está en Empleados — no es obligatorio.
+      </Alert>
+
+      {isMobile ? (
+        <MobileRecordList
+          label="Usuarios"
+          editLabel="Editar usuario"
+          deleteLabel="Eliminar usuario"
+          emptyMessage="No hay usuarios registrados todavía"
+          emptyActionLabel="Nuevo usuario"
+          onEmptyAction={openCreate}
+          items={users.map((u) => ({
+            id: u.id,
+            primary: `${u.first_name} ${u.last_name}`,
+            secondary: u.email,
+            aside: (
+              <>
+                <Chip size="small" label={ROLE_LABELS[u.role]} color={ROLE_CHIP_COLOR[u.role]} />
+                <Typography sx={{ fontSize: 11, color: u.is_active ? "success.main" : "error.main" }}>
+                  {u.is_active ? "Activa" : "Inactiva"}
+                </Typography>
+              </>
+            ),
+            onEdit: () => handleEdit(u),
+            onDelete: () => handleDelete(u.id),
+          }))}
         />
-
-        <Alert severity="info" sx={{ mb: 2 }}>
-          Un <b>usuario</b> es la cuenta de acceso al sistema (correo, contraseña, rol). Un{" "}
-          <b>empleado</b> es la ficha de RR.HH. de la persona. Vincula ambos al crear el
-          usuario si esa persona también está en Empleados — no es obligatorio.
-        </Alert>
-
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
+      ) : (
+        <Card sx={{ overflowX: "auto" }}>
           <DataGrid
             slots={{
               noRowsOverlay: () => (
                 <GridEmptyState
                   message="No hay usuarios registrados todavía"
                   actionLabel="Nuevo usuario"
-                  onAction={() => { resetForm(); setOpenDialog(true); }}
+                  onAction={openCreate}
                 />
               ),
             }}
@@ -181,48 +203,30 @@ export default function UsersPage() {
             initialState={{
               pagination: { paginationModel: { pageSize: 10 } },
             }}
-            pageSizeOptions={[5, 10, 25]}
+            pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
             loading={isLoading}
-            columnVisibilityModel={
-              isMobile
-                ? { id: false, last_name: false, email: false, is_active: false }
-                : {}
-            }
+            autoHeight
+            columnVisibilityModel={{ id: false }}
             sx={{
-              "& .MuiDataGrid-cell:focus": {
-                outline: "none",
-              },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
-              "& .MuiDataGrid-overlay": {
-                backgroundColor: "transparent",
-              },
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-              },
+              "& .MuiDataGrid-cell:focus": { outline: "none" },
+              "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
             }}
           />
-        </Box>
+        </Card>
+      )}
 
-        {confirmDialog}
+      {confirmDialog}
 
-        <UserForm
-          open={openDialog}
-          isEditing={isEditing}
-          formData={formData}
-          employees={employees}
-          onClose={() => setOpenDialog(false)}
-          onSubmit={handleSubmit}
-          onChange={handleFormChange}
-        />
-      </Paper>
+      <UserForm
+        open={openDialog}
+        isEditing={isEditing}
+        formData={formData}
+        employees={employees}
+        onClose={() => setOpenDialog(false)}
+        onSubmit={handleSubmit}
+        onChange={handleFormChange}
+      />
     </Box>
   );
 }
@@ -267,8 +271,8 @@ function useUsersColumns({
       renderCell: (params: GridRenderCellParams) => (
         <Chip
           size="small"
-          label={ROLE_LABELS[params.value as keyof typeof ROLE_LABELS] || params.value}
-          color={params.value === "admin" ? "secondary" : "default"}
+          label={ROLE_LABELS[params.value as UserRole] || params.value}
+          color={ROLE_CHIP_COLOR[params.value as UserRole] ?? "default"}
         />
       ),
     },

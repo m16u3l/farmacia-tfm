@@ -12,7 +12,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
-import { AREA_TYPES, InventoryArea, InventoryAreaFormData } from "@/types";
+import { AREA_TYPE_LABELS, AREA_TYPES, InventoryArea, InventoryAreaFormData } from "@/types";
 import { buildAreaOptions } from "@/utils/areaTree";
 
 interface AreaFormProps {
@@ -47,7 +47,7 @@ export function AreaForm({
   return (
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
-        <DialogTitle>{isEditing ? "Editar Área" : "Nueva Área"}</DialogTitle>
+        <DialogTitle>{isEditing ? "Editar área" : "Nueva área"}</DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>
             <Grid item xs={12}>
@@ -70,7 +70,7 @@ export function AreaForm({
               >
                 {AREA_TYPES.map((type) => (
                   <MenuItem key={type} value={type}>
-                    {type}
+                    {AREA_TYPE_LABELS[type]}
                   </MenuItem>
                 ))}
               </TextField>

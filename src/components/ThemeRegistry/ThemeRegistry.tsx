@@ -7,6 +7,11 @@ import { ThemeProvider } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
 import theme from "./theme";
 import { useState } from "react";
+import moment from "moment";
+import "moment/locale/es";
+
+// Aquí y no en layout.tsx: el layout es de servidor y el locale no llegaría al bundle del cliente.
+moment.locale("es");
 
 export default function ThemeRegistry({
   children,

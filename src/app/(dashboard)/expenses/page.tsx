@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
+  Card,
   Button,
   IconButton,
   Snackbar,
@@ -17,13 +17,14 @@ import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import PaymentsIcon from "@mui/icons-material/PaymentsOutlined";
 import { Expense, ExpenseFormData, EXPENSE_CATEGORY_LABELS } from "@/types";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
+import { MobileRecordList } from "@/components/common/MobileRecordList";
 import { fluidFontSize } from "@/utils/fluidType";
+import { formatMoney } from "@/utils/money";
 
 const emptyForm = (): ExpenseFormData => ({
   category: "administrativo",
@@ -214,7 +215,7 @@ export default function ExpensesPage() {
             color: "primary.main",
           }}
         >
-          ${Number(params.value).toFixed(2)}
+          {formatMoney(params.value)}
         </Typography>
       ),
     },
@@ -249,28 +250,46 @@ export default function ExpensesPage() {
   const totalShown = expenses.reduce((sum, e) => sum + Number(e.amount), 0);
 
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Gastos"
-          subtitle="Gastos administrativos y de compras"
-          icon={<PaymentsIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAdd}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              Registrar gasto
-            </Button>
-          }
-        />
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Gastos"
+        subtitle="Gastos administrativos y de compras"
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
+            Registrar gasto
+          </Button>
+        }
+      />
 
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
+      <Card sx={{ p: 2, mb: 2, mt: -1, display: "flex", justifyContent: "space-between", alignItems: "baseline", flexWrap: "wrap", gap: 1 }}>
+        <Typography color="text.secondary">Total de gastos</Typography>
+        <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+          {formatMoney(totalShown)}
+        </Typography>
+      </Card>
+
+      {isMobile ? (
+        <MobileRecordList
+          label="Gastos"
+          loading={loading}
+          editLabel="Editar gasto"
+          deleteLabel="Eliminar gasto"
+          emptyMessage="No hay gastos registrados todavía"
+          emptyActionLabel="Registrar gasto"
+          onEmptyAction={handleAdd}
+          items={expenses.map((e) => ({
+            id: e.expense_id,
+            primary: e.description || (e.order_products ? `Compra: ${e.order_products}` : EXPENSE_CATEGORY_LABELS[e.category]),
+            secondary: `${formatDate(e.expense_date)} · ${EXPENSE_CATEGORY_LABELS[e.category]}`,
+            aside: (
+              <Typography sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{formatMoney(e.amount)}</Typography>
+            ),
+            onEdit: () => handleEdit(e),
+            onDelete: () => handleDelete(e.expense_id),
+          }))}
+        />
+      ) : (
+        <Card sx={{ overflowX: "auto" }}>
           <DataGrid
             slots={{
               noRowsOverlay: () => (
@@ -287,55 +306,23 @@ export default function ExpensesPage() {
             loading={loading}
             autoHeight
             getRowHeight={() => "auto"}
-            pageSizeOptions={[5, 10, 25]}
+            pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
-            columnVisibilityModel={isMobile ? { description: false } : {}}
             sx={{
               "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
               "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
               "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-                display: "flex",
-                alignItems: "center",
-              },
+              "& .MuiDataGrid-cell": { py: 1.25, display: "flex", alignItems: "center" },
             }}
           />
-        </Box>
+        </Card>
+      )}
 
-        <Box
-          sx={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "baseline",
-            mt: 2,
-            pt: 2,
-            borderTop: 1,
-            borderColor: "divider",
-          }}
-        >
-          <Typography variant="body1" color="text.secondary">
-            Total de gastos
-          </Typography>
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>
-            ${totalShown.toFixed(2)}
-          </Typography>
-        </Box>
-
-        {error && (
-          <Typography color="error" mt={2}>
-            {error}
-          </Typography>
-        )}
-      </Paper>
+      {error && (
+        <Typography color="error" mt={2}>
+          {error}
+        </Typography>
+      )}
 
       {confirmDialog}
 
@@ -353,6 +340,7 @@ export default function ExpensesPage() {
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={snackbar.severity}

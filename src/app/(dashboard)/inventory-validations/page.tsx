@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
   Tabs,
   Tab,
   Table,
@@ -16,22 +15,20 @@ import {
   Chip,
   Button,
   TextField,
-  Grid,
   Card,
-  CardContent,
   Alert,
   MenuItem,
   Snackbar,
   ChipProps,
   IconButton,
   Tooltip,
+  LinearProgress,
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
 import VerifiedIcon from "@mui/icons-material/Verified";
 import EditIcon from "@mui/icons-material/Edit";
 import BuildIcon from "@mui/icons-material/Build";
 import AddIcon from "@mui/icons-material/Add";
-import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import LocationOffIcon from "@mui/icons-material/LocationOff";
 import { AddValidationItemInput, Inventory, InventoryArea, InventoryValidation, InventoryValidationItem, InventoryValidationWithItems, Product, RemoveValidationItemInput, ValidationType, DiscrepancyReason } from "@/types";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -82,6 +79,7 @@ export default function InventoryValidationsPage() {
   const [openAddItemDialog, setOpenAddItemDialog] = useState(false);
   const [currentValidationItem, setCurrentValidationItem] = useState<InventoryValidationItem | null>(null);
   const [applyingAdjustments, setApplyingAdjustments] = useState(false);
+  const [itemFilter, setItemFilter] = useState<"pending" | "diff" | "all">("pending");
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
@@ -566,517 +564,460 @@ export default function InventoryValidationsPage() {
       )
     : [];
 
+  const sessionItems = activeValidation?.items ?? [];
+  const isDiffItem = (i: InventoryValidationItem) =>
+    i.status === "inconsistent" || i.status === "not_found" || hasExpiryCorrection(i);
+  const pendingItems = sessionItems.filter((i) => i.status === "pending");
+  const diffItems = sessionItems.filter(isDiffItem);
+  const doneCount = sessionItems.length - pendingItems.length;
+  const listedItems =
+    itemFilter === "pending" ? pendingItems : itemFilter === "diff" ? diffItems : sessionItems;
+  const nextItem = pendingItems[0] ?? null;
+
+  const sessionSummary = [
+    { label: "Verificados", count: sessionItems.filter((i) => i.status === "confirmed").length, dot: "#0B6B58" },
+    { label: "Con diferencia", count: sessionItems.filter((i) => i.status === "inconsistent").length, dot: "#C26A0E" },
+    { label: "Agregados", count: sessionItems.filter((i) => i.status === "added").length, dot: "#1D4FA3" },
+    { label: "Reubicados", count: sessionItems.filter((i) => i.status === "moved").length, dot: "#5B7FC4" },
+    { label: "No encontrados", count: sessionItems.filter((i) => i.status === "not_found").length, dot: "#A8231A" },
+    { label: "Pendientes", count: pendingItems.length, dot: "#C9D6D2" },
+  ];
+
+  const statCards = [
+    { label: "Lotes con stock", value: inventoryStats.total, tone: { bg: "#EEF2F1", fg: "#3E4F4A" } },
+    { label: "OK", value: inventoryStats.ok, tone: { bg: "#E3F1EC", fg: "#0B6B58" } },
+    { label: "Bajo stock", value: inventoryStats.lowStock, tone: { bg: "#FDF1DF", fg: "#8A4B06" } },
+    { label: "Por vencer", value: inventoryStats.expiring, tone: { bg: "#FDF1DF", fg: "#8A4B06" } },
+    { label: "Vencidos", value: inventoryStats.expired, tone: { bg: "#FCE8E6", fg: "#A8231A" } },
+  ];
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-        <PageHeader
-          title="Validación de Inventario"
-          subtitle="Verificación física por área, vencimiento próximo, vencido y bajo stock"
-          icon={<FactCheckOutlinedIcon />}
-        />
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Validación"
+        subtitle="Conteo físico por área, vencimiento próximo, vencido y bajo stock"
+      />
 
-        <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
-          <Tabs value={tabValue} onChange={(_, newValue) => setTabValue(newValue)}>
-            <Tab label="Validar" />
-            <Tab label="Estado" />
-            <Tab label="Historial" />
-          </Tabs>
-        </Box>
+      <Tabs
+        value={tabValue}
+        onChange={(_, newValue) => setTabValue(newValue)}
+        variant="scrollable"
+        scrollButtons={false}
+        aria-label="Vistas de validación"
+        sx={{ mt: -1 }}
+      >
+        <Tab label="Validar" />
+        <Tab label="Estado del mes" />
+        <Tab label="Historial" />
+      </Tabs>
 
-        <TabPanel value={tabValue} index={0}>
-          {resumeCandidates.length > 0 && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              <Typography sx={{ mb: 1 }}>
-                Hay {resumeCandidates.length} validaciones en progreso simultáneas. Elige cuál reanudar; las demás
-                deberán cancelarse o completarse luego desde el Historial.
-              </Typography>
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {resumeCandidates.map((s) => (
-                  <Button
-                    key={s.validation_id}
-                    size="small"
-                    variant="outlined"
-                    onClick={() => handleResumeCandidate(s.validation_id)}
-                    disabled={verificationMode}
-                  >
-                    Reanudar {VALIDATION_TYPE_LABELS[s.type]}
-                    {s.area_id ? ` — ${getAreaLabel(s.area_id, s.area_name)}` : ""} ({formatDate(s.started_at)})
-                  </Button>
-                ))}
-              </Box>
-            </Alert>
-          )}
-
-          {reviewValidation && (
-            <Alert severity={discrepancyItems.length > 0 ? "warning" : "success"} sx={{ mb: 2 }}>
-              <Typography sx={{ mb: 1 }}>
-                <strong>Validación completada — revisión de inconsistencias: </strong>
-                {discrepancyItems.length > 0
-                  ? `${discrepancyItems.length} ítem(s) con diferencias respecto al sistema.`
-                  : "No se encontraron inconsistencias."}
-              </Typography>
-
-              {discrepancyItems.length > 0 && (
-                <TableContainer sx={{ mb: 2, maxHeight: 300 }}>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Producto</TableCell>
-                        <TableCell>Lote</TableCell>
-                        <TableCell>Sistema</TableCell>
-                        <TableCell>Real</TableCell>
-                        <TableCell>Vencimiento</TableCell>
-                        <TableCell>Estado</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {discrepancyItems.map((item) => (
-                        <TableRow key={item.validation_item_id}>
-                          <TableCell>{item.product_name || "N/A"}</TableCell>
-                          <TableCell>{item.batch_number || "N/A"}</TableCell>
-                          <TableCell>{item.expected_quantity}</TableCell>
-                          <TableCell>{item.actual_quantity ?? "—"}</TableCell>
-                          <TableCell>
-                            {hasExpiryCorrection(item) ? (
-                              <>
-                                {formatDate(item.expiry_date as string)} →{" "}
-                                <strong>{formatDate(item.actual_expiry_date as string)}</strong>
-                              </>
-                            ) : (
-                              "—"
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              label={VALIDATION_ITEM_STATUS_LABELS[item.status].label}
-                              color={VALIDATION_ITEM_STATUS_LABELS[item.status].color}
-                              size="small"
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {discrepancyItems.length > 0 && (
-                  <Button
-                    variant="contained"
-                    color="secondary"
-                    size="small"
-                    startIcon={<BuildIcon />}
-                    onClick={handleApplyAdjustments}
-                    disabled={applyingAdjustments}
-                  >
-                    Aplicar ajustes al inventario
-                  </Button>
-                )}
+      <TabPanel value={tabValue} index={0}>
+        {resumeCandidates.length > 0 && (
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            <Typography sx={{ mb: 1 }}>
+              Hay {resumeCandidates.length} validaciones en progreso simultáneas. Elige cuál reanudar; las demás
+              deberán cancelarse o completarse luego desde el Historial.
+            </Typography>
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              {resumeCandidates.map((s) => (
                 <Button
+                  key={s.validation_id}
                   size="small"
-                  component="a"
-                  href={`/api/inventory-validations/${reviewValidation.validation_id}/export/excel`}
-                  startIcon={<DownloadIcon />}
-                >
-                  Excel
-                </Button>
-                <Button
-                  size="small"
-                  component="a"
-                  href={`/api/inventory-validations/${reviewValidation.validation_id}/export/pdf`}
-                  startIcon={<DownloadIcon />}
-                >
-                  PDF
-                </Button>
-                <Button size="small" variant="text" onClick={handleCloseReviewWithoutAdjusting}>
-                  Cerrar sin ajustar
-                </Button>
-              </Box>
-            </Alert>
-          )}
-
-          <Box sx={{ mb: 3, mt: 2 }}>
-            <Grid container spacing={2}>
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Card>
-                  <CardContent>
-                    <Typography color="textSecondary" gutterBottom variant="body2">
-                      Lotes con Stock
-                    </Typography>
-                    <Typography variant="h4">{inventoryStats.total}</Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Card sx={{ bgcolor: "success.light" }}>
-                  <CardContent>
-                    <Typography color="white" gutterBottom variant="body2">
-                      ✓ OK
-                    </Typography>
-                    <Typography variant="h4" color="white">
-                      {inventoryStats.ok}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Card sx={{ bgcolor: "warning.light" }}>
-                  <CardContent>
-                    <Typography color="white" gutterBottom variant="body2">
-                      ⚠ Bajo Stock
-                    </Typography>
-                    <Typography variant="h4" color="white">
-                      {inventoryStats.lowStock}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Card sx={{ bgcolor: "warning.main" }}>
-                  <CardContent>
-                    <Typography color="white" gutterBottom variant="body2">
-                      📅 Por Vencer
-                    </Typography>
-                    <Typography variant="h4" color="white">
-                      {inventoryStats.expiring}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={6} md={2.4}>
-                <Card sx={{ bgcolor: "error.main" }}>
-                  <CardContent>
-                    <Typography color="white" gutterBottom variant="body2">
-                      🚨 Vencidos
-                    </Typography>
-                    <Typography variant="h4" color="white">
-                      {inventoryStats.expired}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-            </Grid>
-          </Box>
-
-          {verificationMode && activeValidation && (
-            <Alert severity="info" sx={{ mb: 2 }}>
-              <Box
-                sx={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                }}
-              >
-                <Typography>
-                  <strong>Validación activa: </strong>{" "}
-                  {VALIDATION_TYPE_LABELS[activeValidation.type]}
-                  {activeValidation.area_id
-                    ? ` — ${getAreaLabel(activeValidation.area_id, activeValidation.area_name)}`
-                    : ""}{" "}
-                  -{" "}
-                  {activeValidation.items.filter((i) => i.status !== "pending").length} de{" "}
-                  {activeValidation.items.length} items verificados
-                </Typography>
-              </Box>
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
-                {activeValidation.type === "area" && (
-                  <Button
-                    variant="outlined"
-                    color="primary"
-                    size="small"
-                    startIcon={<AddIcon />}
-                    onClick={() => setOpenAddItemDialog(true)}
-                  >
-                    Agregar ítem
-                  </Button>
-                )}
-                <Button
-                  variant="contained"
-                  color="primary"
-                  size="small"
-                  onClick={handleExportVerification}
-                >
-                  Exportar para auditar
-                </Button>
-                <Button
-                  variant="contained"
-                  color="success"
-                  size="small"
-                  onClick={handleFinishVerification}
-                >
-                  Finalizar
-                </Button>
-                <Button
                   variant="outlined"
-                  color="error"
-                  size="small"
-                  onClick={handleCancelVerification}
+                  onClick={() => handleResumeCandidate(s.validation_id)}
+                  disabled={verificationMode}
                 >
-                  Cancelar
+                  Reanudar {VALIDATION_TYPE_LABELS[s.type]}
+                  {s.area_id ? ` — ${getAreaLabel(s.area_id, s.area_name)}` : ""} ({formatDate(s.started_at)})
                 </Button>
-              </Box>
-            </Alert>
-          )}
+              ))}
+            </Box>
+          </Alert>
+        )}
 
-          <Box
-            sx={{
-              display: "flex",
-              justifyContent: "space-between",
-              mb: 2,
-              gap: 2,
-              flexWrap: "wrap",
-              alignItems: "flex-end",
-            }}
-          >
-            <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "flex-end" }}>
-              <TextField
-                select
-                label="Tipo de validación"
+        {reviewValidation && (
+          <Alert severity={discrepancyItems.length > 0 ? "warning" : "success"} sx={{ mb: 2, "& .MuiAlert-message": { width: "100%" } }}>
+            <Typography sx={{ mb: 1 }}>
+              <strong>Validación completada — revisión de inconsistencias: </strong>
+              {discrepancyItems.length > 0
+                ? `${discrepancyItems.length} ítem(s) con diferencias respecto al sistema.`
+                : "No se encontraron inconsistencias."}
+            </Typography>
+
+            {discrepancyItems.length > 0 && (
+              <TableContainer sx={{ mb: 2, maxHeight: 300 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell>Producto</TableCell>
+                      <TableCell>Lote</TableCell>
+                      <TableCell>Sistema</TableCell>
+                      <TableCell>Real</TableCell>
+                      <TableCell>Vencimiento</TableCell>
+                      <TableCell>Estado</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {discrepancyItems.map((item) => (
+                      <TableRow key={item.validation_item_id}>
+                        <TableCell>{item.product_name || "N/A"}</TableCell>
+                        <TableCell>{item.batch_number || "N/A"}</TableCell>
+                        <TableCell>{item.expected_quantity}</TableCell>
+                        <TableCell>{item.actual_quantity ?? "—"}</TableCell>
+                        <TableCell>
+                          {hasExpiryCorrection(item) ? (
+                            <>
+                              {formatDate(item.expiry_date as string)} →{" "}
+                              <strong>{formatDate(item.actual_expiry_date as string)}</strong>
+                            </>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            label={VALIDATION_ITEM_STATUS_LABELS[item.status].label}
+                            color={VALIDATION_ITEM_STATUS_LABELS[item.status].color}
+                            size="small"
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            )}
+
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              {discrepancyItems.length > 0 && (
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<BuildIcon />}
+                  onClick={handleApplyAdjustments}
+                  disabled={applyingAdjustments}
+                >
+                  Aplicar ajustes al inventario
+                </Button>
+              )}
+              <Button
                 size="small"
-                value={validationType}
-                onChange={(e) => setValidationType(e.target.value as ValidationType)}
-                disabled={verificationMode}
-                sx={{ minWidth: 200 }}
+                component="a"
+                href={`/api/inventory-validations/${reviewValidation.validation_id}/export/excel`}
+                startIcon={<DownloadIcon />}
               >
-                {(Object.keys(VALIDATION_TYPE_LABELS) as ValidationType[]).map((type) => (
-                  <MenuItem key={type} value={type}>
-                    {VALIDATION_TYPE_LABELS[type]}
-                  </MenuItem>
-                ))}
-              </TextField>
-              {validationType === "area" && (
+                Excel
+              </Button>
+              <Button
+                size="small"
+                component="a"
+                href={`/api/inventory-validations/${reviewValidation.validation_id}/export/pdf`}
+                startIcon={<DownloadIcon />}
+              >
+                PDF
+              </Button>
+              <Button size="small" variant="text" onClick={handleCloseReviewWithoutAdjusting}>
+                Cerrar sin ajustar
+              </Button>
+            </Box>
+          </Alert>
+        )}
+
+        {!verificationMode && (
+          <>
+            <Card sx={{ p: { xs: 2, md: 2.5 }, mb: 2.5 }}>
+              <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>
+                Iniciar una validación
+              </Typography>
+              <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "flex-end" }}>
                 <TextField
                   select
-                  label="Área"
+                  label="Tipo de validación"
                   size="small"
-                  value={selectedValidationAreaId}
-                  onChange={(e) => setSelectedValidationAreaId(e.target.value ? Number(e.target.value) : "")}
-                  disabled={verificationMode}
-                  sx={{ minWidth: 220 }}
+                  value={validationType}
+                  onChange={(e) => setValidationType(e.target.value as ValidationType)}
+                  sx={{ minWidth: 200, flex: { xs: "1 1 100%", sm: "0 1 auto" } }}
                 >
-                  {buildAreaOptions(areas).map(({ area, depth, label }) => (
-                    <MenuItem key={area.area_id} value={area.area_id} sx={{ pl: 2 + depth * 2 }}>
-                      {label}
+                  {(Object.keys(VALIDATION_TYPE_LABELS) as ValidationType[]).map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {VALIDATION_TYPE_LABELS[type]}
                     </MenuItem>
                   ))}
                 </TextField>
-              )}
-              <Button
-                variant="contained"
-                color="secondary"
-                startIcon={<VerifiedIcon />}
-                onClick={handleStartVerification}
-                disabled={verificationMode}
-              >
-                Iniciar Validación
-              </Button>
-            </Box>
-            <Button
-              variant="contained"
-              startIcon={<DownloadIcon />}
-              onClick={handleExportInventory}
-            >
-              Exportar CSV
-            </Button>
-          </Box>
+                {validationType === "area" && (
+                  <TextField
+                    select
+                    label="Área"
+                    size="small"
+                    value={selectedValidationAreaId}
+                    onChange={(e) => setSelectedValidationAreaId(e.target.value ? Number(e.target.value) : "")}
+                    sx={{ minWidth: 240, flex: { xs: "1 1 100%", sm: "0 1 auto" } }}
+                  >
+                    {buildAreaOptions(areas).map(({ area, depth, label }) => (
+                      <MenuItem key={area.area_id} value={area.area_id} sx={{ pl: 2 + depth * 2 }}>
+                        {label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
+                <Button
+                  variant="contained"
+                  startIcon={<VerifiedIcon />}
+                  onClick={handleStartVerification}
+                  sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
+                >
+                  Iniciar Validación
+                </Button>
+                <Button
+                  variant="outlined"
+                  startIcon={<DownloadIcon />}
+                  onClick={handleExportInventory}
+                  sx={{ ml: { sm: "auto" }, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
+                >
+                  Exportar CSV
+                </Button>
+              </Box>
+            </Card>
 
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Producto
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Lote
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Cantidad
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Vencimiento
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Estado
-                  </TableCell>
-                  {verificationMode && (
-                    <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                      Estado Validación
-                    </TableCell>
-                  )}
-                  {verificationMode && (
-                    <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                      Acción
-                    </TableCell>
-                  )}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {!verificationMode &&
-                  activeInventory.map((item) => {
+            <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 1.5, mb: 2.5 }}>
+              {statCards.map((stat) => (
+                <Card key={stat.label} sx={{ p: 2, display: "flex", alignItems: "center", gap: 1.5 }}>
+                  <Box sx={{ width: 10, height: 36, borderRadius: 1, bgcolor: stat.tone.bg, border: `2px solid ${stat.tone.fg}` }} />
+                  <Box>
+                    <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 22, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>
+                      {stat.value}
+                    </Typography>
+                    <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{stat.label}</Typography>
+                  </Box>
+                </Card>
+              ))}
+            </Box>
+
+            <Card sx={{ overflowX: "auto" }}>
+              <Table size="small" sx={{ minWidth: 640 }}>
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Producto</TableCell>
+                    <TableCell>Lote</TableCell>
+                    <TableCell align="right">Cantidad</TableCell>
+                    <TableCell>Vencimiento</TableCell>
+                    <TableCell>Estado</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {activeInventory.map((item) => {
                     const status = getInventoryStatus(item);
                     const lowStock = isLowStock(
                       item.quantity_available,
                       lowStockThresholdOf(item.product_low_stock_threshold)
                     );
                     return (
-                      <TableRow
-                        key={item.inventory_id}
-                        sx={{
-                          "&:nth-of-type(even)": { bgcolor: "action.hover" },
-                          bgcolor: status.status === "expired" ? "error.light" : "inherit",
-                        }}
-                      >
-                        <TableCell>{getProductName(item.product_id)}</TableCell>
+                      <TableRow key={item.inventory_id} hover>
+                        <TableCell sx={{ fontWeight: 600 }}>{getProductName(item.product_id)}</TableCell>
                         <TableCell>{item.batch_number || "N/A"}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700, color: lowStock ? "warning.dark" : "inherit", fontVariantNumeric: "tabular-nums" }}>
+                          {item.quantity_available}
+                        </TableCell>
+                        <TableCell>{item.expiry_date ? formatDate(item.expiry_date) : "N/A"}</TableCell>
                         <TableCell>
-                          <Typography
-                            sx={{
-                              color: lowStock ? "warning.main" : "inherit",
-                              fontWeight: lowStock ? "bold" : "normal",
-                            }}
+                          <Chip label={status.label} color={status.color as ChipProps["color"]} size="small" />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </Card>
+          </>
+        )}
+
+        {verificationMode && activeValidation && (
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2.5, alignItems: "flex-start" }}>
+            <Card component="section" aria-label="Ítems a contar" sx={{ flex: "999 1 520px", minWidth: 0 }}>
+              <Box sx={{ p: { xs: 2, md: 2.5 }, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 1.5, borderBottom: "1px solid", borderColor: "divider" }}>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "warning.dark" }}>
+                    Validación activa: {VALIDATION_TYPE_LABELS[activeValidation.type]} · iniciada {formatDateTime(activeValidation.started_at)}
+                  </Typography>
+                  <Typography variant="h5" component="h2" sx={{ fontSize: { xs: 20, md: 22 } }}>
+                    {activeValidation.area_id
+                      ? getAreaLabel(activeValidation.area_id, activeValidation.area_name)
+                      : VALIDATION_TYPE_LABELS[activeValidation.type]}
+                  </Typography>
+                </Box>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, minWidth: { xs: "100%", sm: 240 } }}>
+                  <LinearProgress
+                    variant="determinate"
+                    value={sessionItems.length ? (doneCount / sessionItems.length) * 100 : 0}
+                    aria-label="Progreso de la validación"
+                    sx={{ flex: 1, height: 10, borderRadius: 999, bgcolor: "#E3F1EC" }}
+                  />
+                  <Typography sx={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                    {doneCount} de {sessionItems.length}
+                  </Typography>
+                </Box>
+              </Box>
+
+              {/* Móvil: un ítem a la vez, con botones grandes */}
+              {nextItem && (
+                <Box sx={{ display: { xs: "flex", md: "none" }, flexDirection: "column", gap: 1.5, m: 2, p: 2, borderRadius: 4, border: "2px solid", borderColor: "primary.main" }}>
+                  <Box>
+                    <Typography sx={{ fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: "primary.main" }}>
+                      Siguiente a contar
+                    </Typography>
+                    <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 20, fontWeight: 800 }}>
+                      {nextItem.product_name || "N/A"}
+                    </Typography>
+                    <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
+                      Lote {nextItem.batch_number || "N/A"} · vence {nextItem.expiry_date ? formatDate(nextItem.expiry_date) : "N/A"} · esperado {nextItem.expected_quantity}
+                    </Typography>
+                  </Box>
+                  <Button variant="contained" size="large" onClick={() => handleOpenVerifyDialog(nextItem)} sx={{ minHeight: 52 }}>
+                    Contar ahora
+                  </Button>
+                  <Button variant="outlined" startIcon={<LocationOffIcon />} onClick={() => handleOpenRemoveDialog(nextItem)}>
+                    No está en esta área
+                  </Button>
+                </Box>
+              )}
+
+              <Box role="group" aria-label="Filtrar ítems" sx={{ px: { xs: 2, md: 2.5 }, py: 1.25, display: "flex", gap: 1, flexWrap: "wrap", borderBottom: "1px solid", borderColor: "#EEF2F1" }}>
+                {([
+                  { key: "pending", label: `Pendientes ${pendingItems.length}` },
+                  { key: "diff", label: `Con diferencia ${diffItems.length}` },
+                  { key: "all", label: `Todos ${sessionItems.length}` },
+                ] as const).map((f) => (
+                  <Chip
+                    key={f.key}
+                    clickable
+                    aria-pressed={itemFilter === f.key}
+                    onClick={() => setItemFilter(f.key)}
+                    label={f.label}
+                    variant={itemFilter === f.key ? "filled" : "outlined"}
+                    sx={{
+                      height: 34,
+                      borderRadius: 999,
+                      fontWeight: 600,
+                      bgcolor: itemFilter === f.key ? "#0E2A24" : "background.paper",
+                      color: itemFilter === f.key ? "#FFFFFF" : "text.primary",
+                      borderColor: "#C9D6D2",
+                      "&:hover": { bgcolor: itemFilter === f.key ? "#0E2A24" : "#F4F7F6" },
+                    }}
+                  />
+                ))}
+              </Box>
+
+              {listedItems.length === 0 && (
+                <Typography variant="body2" color="text.secondary" sx={{ p: 3, textAlign: "center" }}>
+                  {itemFilter === "pending" ? "No quedan ítems pendientes: ya puedes finalizar." : "No hay ítems en este filtro."}
+                </Typography>
+              )}
+
+              {listedItems.map((item) => {
+                const statusInfo = VALIDATION_ITEM_STATUS_LABELS[item.status];
+                const diff = item.actual_quantity !== null ? item.actual_quantity - item.expected_quantity : 0;
+                return (
+                  <Box
+                    key={item.validation_item_id}
+                    // En móvil el siguiente pendiente ya se muestra en la tarjeta grande de arriba.
+                    sx={{ px: { xs: 2, md: 2.5 }, py: 1.75, display: { xs: item === nextItem ? "none" : "flex", md: "flex" }, flexWrap: "wrap", alignItems: "center", gap: 1.75, borderBottom: "1px solid", borderColor: "#EEF2F1" }}
+                  >
+                    <Box sx={{ flex: "1 1 220px", minWidth: 0 }}>
+                      <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{item.product_name || "N/A"}</Typography>
+                      <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                        Lote {item.batch_number || "N/A"} · vence {item.expiry_date ? formatDate(item.expiry_date) : "N/A"}
+                        {hasExpiryCorrection(item) && ` → real ${formatDate(item.actual_expiry_date as string)}`}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ width: 76 }}>
+                      <Typography sx={{ fontSize: 11, color: "text.secondary" }}>Esperado</Typography>
+                      <Typography sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{item.expected_quantity}</Typography>
+                    </Box>
+                    <Box sx={{ width: 76 }}>
+                      <Typography sx={{ fontSize: 11, color: "text.secondary" }}>Contado</Typography>
+                      <Typography sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums", color: diff !== 0 ? "warning.dark" : item.actual_quantity === null ? "text.secondary" : "text.primary" }}>
+                        {item.actual_quantity ?? "—"}
+                        {diff !== 0 && ` (${diff > 0 ? "+" : ""}${diff})`}
+                      </Typography>
+                    </Box>
+                    <Box sx={{ width: { sm: 150 } }}>
+                      <Chip label={statusInfo.label} color={statusInfo.color} size="small" />
+                    </Box>
+                    {/* Un ítem 'added' nace verificado (el lote ya se creó con la
+                        cantidad contada) — no se re-verifica desde aquí. */}
+                    {item.status !== "added" && (
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, ml: { xs: "auto", sm: 0 } }}>
+                        <Button
+                          variant={item.status !== "pending" ? "outlined" : "contained"}
+                          size="small"
+                          onClick={() => handleOpenVerifyDialog(item)}
+                          startIcon={item.status !== "pending" ? <EditIcon /> : <VerifiedIcon />}
+                          sx={{ minHeight: 40 }}
+                        >
+                          {item.status !== "pending" ? "Editar" : "Verificar"}
+                        </Button>
+                        <Tooltip title="El producto ya no está en esta área">
+                          <IconButton
+                            aria-label="No está en esta área"
+                            size="small"
+                            onClick={() => handleOpenRemoveDialog(item)}
+                            sx={{ border: "1px solid #C9D6D2" }}
                           >
-                            {item.quantity_available}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
-                          {item.expiry_date
-                            ? formatDate(item.expiry_date)
-                            : "N/A"}
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            label={status.label}
-                            color={status.color as ChipProps["color"]}
-                            size="small"
-                            sx={{ fontWeight: "bold" }}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                {verificationMode &&
-                  activeValidation &&
-                  activeValidation.items.map((item) => {
-                    const status = getStatus(
-                      item.actual_expiry_date ?? item.expiry_date,
-                      item.actual_quantity ?? item.expected_quantity,
-                      item.expiry_alert_days,
-                      item.product_expiry_alert_days,
-                      item.product_low_stock_threshold
-                    );
-                    const lowStock =
-                      item.expected_quantity > 0 &&
-                      isLowStock(
-                        item.expected_quantity,
-                        lowStockThresholdOf(item.product_low_stock_threshold)
-                      );
-                    const statusInfo = VALIDATION_ITEM_STATUS_LABELS[item.status];
+                            <LocationOffIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Box>
+                    )}
+                  </Box>
+                );
+              })}
+            </Card>
 
-                    return (
-                      <TableRow
-                        key={item.validation_item_id}
-                        sx={{
-                          "&:nth-of-type(even)": { bgcolor: "action.hover" },
-                          bgcolor: status.status === "expired" ? "error.light" : "inherit",
-                        }}
-                      >
-                        <TableCell>{item.product_name || "N/A"}</TableCell>
-                        <TableCell>{item.batch_number || "N/A"}</TableCell>
-                        <TableCell>
-                          <Box>
-                            <Typography
-                              sx={{
-                                color: lowStock ? "warning.main" : "inherit",
-                                fontWeight: lowStock ? "bold" : "normal",
-                              }}
-                            >
-                              {item.expected_quantity}
-                            </Typography>
-                            {item.actual_quantity !== null && item.actual_quantity !== item.expected_quantity && (
-                              <Typography variant="caption" color="error">
-                                Real: {item.actual_quantity} (Dif:{" "}
-                                {item.actual_quantity - item.expected_quantity})
-                              </Typography>
-                            )}
-                          </Box>
-                        </TableCell>
-                        <TableCell>
-                          {item.expiry_date
-                            ? formatDate(item.expiry_date)
-                            : "N/A"}
-                          {hasExpiryCorrection(item) && (
-                            <Typography variant="caption" color="error" display="block">
-                              Real: {formatDate(item.actual_expiry_date as string)}
-                            </Typography>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            label={status.label}
-                            color={status.color as ChipProps["color"]}
-                            size="small"
-                            sx={{ fontWeight: "bold" }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <Chip
-                            label={statusInfo.label}
-                            color={statusInfo.color}
-                            size="small"
-                            variant={item.status === "pending" ? "outlined" : "filled"}
-                            sx={{ fontWeight: "bold" }}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          {/* Un ítem 'added' nace verificado (el lote ya se creó con la
-                              cantidad contada) — no se re-verifica desde aquí. */}
-                          {item.status === "added" ? (
-                            "—"
-                          ) : (
-                            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                              <Button
-                                variant={item.status !== "pending" ? "outlined" : "contained"}
-                                size="small"
-                                color={item.status !== "pending" ? "success" : "primary"}
-                                onClick={() => handleOpenVerifyDialog(item)}
-                                startIcon={item.status !== "pending" ? <EditIcon /> : <VerifiedIcon />}
-                              >
-                                {item.status !== "pending" ? "Editar" : "Verificar"}
-                              </Button>
-                              <Tooltip title="El producto ya no está en esta área">
-                                <IconButton
-                                  size="small"
-                                  color="error"
-                                  onClick={() => handleOpenRemoveDialog(item)}
-                                >
-                                  <LocationOffIcon fontSize="small" />
-                                </IconButton>
-                              </Tooltip>
-                            </Box>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </TabPanel>
+            <Box component="aside" sx={{ flex: "1 1 300px", minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+              <Card sx={{ p: 2.5, display: "flex", flexDirection: "column", gap: 1.25 }}>
+                <Typography variant="h6" component="h2">Resumen de la sesión</Typography>
+                {sessionSummary
+                  .filter((s) => s.count > 0 || s.label === "Pendientes" || s.label === "Verificados")
+                  .map((s) => (
+                    <Box key={s.label} sx={{ display: "flex", alignItems: "center", gap: 1.25, fontSize: 14 }}>
+                      <Box sx={{ width: 10, height: 10, borderRadius: "3px", bgcolor: s.dot }} />
+                      <Box component="span" sx={{ flex: 1 }}>{s.label}</Box>
+                      <Box component="strong" sx={{ fontVariantNumeric: "tabular-nums" }}>{s.count}</Box>
+                    </Box>
+                  ))}
+                <Box sx={{ display: "flex", flexDirection: "column", gap: 1, pt: 1 }}>
+                  {activeValidation.type === "area" && (
+                    <Button variant="outlined" startIcon={<AddIcon />} onClick={() => setOpenAddItemDialog(true)}>
+                      Agregar ítem encontrado
+                    </Button>
+                  )}
+                  <Button variant="contained" onClick={handleFinishVerification}>
+                    Finalizar
+                  </Button>
+                  <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExportVerification}>
+                    Exportar para auditar
+                  </Button>
+                  <Button color="error" onClick={handleCancelVerification}>
+                    Cancelar validación
+                  </Button>
+                </Box>
+              </Card>
+            </Box>
+          </Box>
+        )}
+      </TabPanel>
 
-        <TabPanel value={tabValue} index={1}>
-          <CoverageTab
-            areas={areas}
-            verificationMode={verificationMode}
-            onStartValidation={handleStartAreaValidation}
-          />
-        </TabPanel>
+      <TabPanel value={tabValue} index={1}>
+        <CoverageTab
+          areas={areas}
+          verificationMode={verificationMode}
+          onStartValidation={handleStartAreaValidation}
+        />
+      </TabPanel>
 
-        <TabPanel value={tabValue} index={2}>
-          <HistoryTab areas={areas} onNotify={notify} />
-        </TabPanel>
-      </Paper>
+      <TabPanel value={tabValue} index={2}>
+        <HistoryTab areas={areas} onNotify={notify} />
+      </TabPanel>
 
       <VerifyItemDialog
         open={openVerifyDialog}

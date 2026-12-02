@@ -1,9 +1,8 @@
 "use client";
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Box, Paper, Button, Snackbar, Alert, Tab, Tabs, Typography } from "@mui/material";
+import { Box, Card, Button, Snackbar, Alert, Tab, Tabs, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import AccountTreeOutlinedIcon from "@mui/icons-material/AccountTreeOutlined";
 import type { LayoutItem } from "react-grid-layout";
 import { AreaLayoutItem, InventoryArea, InventoryAreaFormData } from "@/types";
 import { AreaForm } from "@/components/areas/AreaForm";
@@ -161,33 +160,32 @@ function AreasContent() {
   };
 
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-        <PageHeader
-          title="Áreas de Inventario"
-          subtitle="Sucursales, almacenes y estantes donde se ubica el inventario"
-          icon={<AccountTreeOutlinedIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={() => handleAdd(tabValue === 0 ? currentParentId : null)}
-              sx={{ width: { xs: "100%", sm: "auto" } }}
-            >
-              Agregar Área
-            </Button>
-          }
-        />
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Áreas"
+        subtitle="Dónde está cada lote: sucursal › almacén › estante › apartado"
+        action={
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => handleAdd(tabValue === 0 ? currentParentId : null)}
+          >
+            Nueva área
+          </Button>
+        }
+      />
 
-        <Tabs
-          value={tabValue}
-          onChange={(_, value) => setParams({ tab: value === 1 ? "lista" : "mapa" })}
-          sx={{ borderBottom: 1, borderColor: "divider" }}
-        >
+      <Tabs
+        value={tabValue}
+        onChange={(_, value) => setParams({ tab: value === 1 ? "lista" : "mapa" })}
+        aria-label="Vistas de áreas"
+        sx={{ mt: -1 }}
+      >
           <Tab label="Mapa" />
           <Tab label="Lista" />
         </Tabs>
 
+      <Card sx={{ p: { xs: 1.5, sm: 2.5 }, mt: 2 }}>
         <TabPanel value={tabValue} index={0}>
           <AreaMapTab
             areas={areas}
@@ -211,7 +209,7 @@ function AreasContent() {
             </Typography>
           )}
         </TabPanel>
-      </Paper>
+      </Card>
 
       {confirmDialog}
 

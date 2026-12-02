@@ -5,7 +5,8 @@ import { useSearchParams } from "next/navigation";
 import {
   Box,
   Typography,
-  Paper,
+  Card,
+  CardActionArea,
   Button,
   IconButton,
   Snackbar,
@@ -17,25 +18,19 @@ import {
   MenuItem,
   InputAdornment,
   useMediaQuery,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Link,
 } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
 import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import WarningIcon from "@mui/icons-material/Warning";
-import InventoryIconOutlined from "@mui/icons-material/Inventory2Outlined";
+import EditIcon from "@mui/icons-material/EditOutlined";
+import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import SwapHorizIcon from "@mui/icons-material/SwapHoriz";
 import SearchIcon from "@mui/icons-material/Search";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import TuneIcon from "@mui/icons-material/Tune";
+import VisibilityIcon from "@mui/icons-material/VisibilityOutlined";
+import Inventory2Icon from "@mui/icons-material/Inventory2Outlined";
+import EventBusyIcon from "@mui/icons-material/EventBusyOutlined";
+import ScheduleIcon from "@mui/icons-material/Schedule";
+import TrendingDownIcon from "@mui/icons-material/TrendingDown";
 import { Inventory, InventoryArea, InventoryFormData, Product, TransferReason } from "@/types";
 import { InventoryForm } from "@/components/inventory/InventoryForm";
 import { InventoryDetailDialog } from "@/components/inventory/InventoryDetailDialog";
@@ -49,14 +44,20 @@ import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
 import { buildAreaOptions, getAreaSubtreeIds } from "@/utils/areaTree";
 import { smartSearch } from "@/utils/smartSearch";
-import { fluidFontSize } from "@/utils/fluidType";
+import { formatMoney } from "@/utils/money";
 import {
+  getDaysUntilExpiry,
   isExpired,
   isAboutToExpire,
   isLowStock,
   resolveExpiryAlertDays,
   resolveLowStockThreshold,
 } from "@/utils/stockAlerts";
+
+type AlertFilter = "all" | "expired" | "expiring" | "low_stock";
+
+// En móvil los lotes se listan como tarjetas, de a tantos por vez.
+const MOBILE_PAGE = 30;
 
 const EMPTY_FORM: InventoryFormData = {
   product_id: 0,
@@ -88,7 +89,8 @@ function InventoryContent() {
   const [searchText, setSearchText] = useState("");
   // Se puede llegar desde el mapa de /areas con el área ya elegida.
   const [areaFilter, setAreaFilter] = useState<string>(() => searchParams.get("area") ?? "all");
-  const [expandedAlert, setExpandedAlert] = useState({ expired: false, lowStock: false, expiring: false });
+  const [alertFilter, setAlertFilter] = useState<AlertFilter>("all");
+  const [mobileLimit, setMobileLimit] = useState(MOBILE_PAGE);
   const [snackbar, setSnackbar] = useState({
     open: false,
     message: "",
@@ -368,149 +370,39 @@ function InventoryContent() {
   const expiringItems = areaScopedInventory.filter(item => item.quantity_available > 0 && isItemAboutToExpire(item));
   const expiredItems = areaScopedInventory.filter(item => item.quantity_available > 0 && isExpired(item.expiry_date));
 
-  const ALERT_ROW_LIMIT = 5;
-
-  const renderAlertTable = (items: Inventory[], alertKey: keyof typeof expandedAlert) => {
-    const visible = expandedAlert[alertKey] ? items : items.slice(0, ALERT_ROW_LIMIT);
-    const moreLink = items.length > ALERT_ROW_LIMIT && (
-      <Link
-        component="button"
-        type="button"
-        underline="hover"
-        onClick={() => setExpandedAlert((prev) => ({ ...prev, [alertKey]: !prev[alertKey] }))}
-        sx={{ fontSize: fluidFontSize(0.7, 0.8), mt: 0.5, display: "inline-block" }}
-      >
-        {expandedAlert[alertKey] ? "Ver menos" : `Ver los ${items.length - ALERT_ROW_LIMIT} restantes`}
-      </Link>
-    );
-
-    // En móvil, una tabla de 5 columnas obliga a hacer scroll horizontal dentro
-    // de la alerta; en su lugar se muestra cada lote como una tarjeta apilada.
-    if (isMobile) {
-      return (
-        <>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 1, maxHeight: 320, overflowY: "auto" }}>
-            {visible.map((item) => (
-              <Box
-                key={item.inventory_id}
-                role="button"
-                tabIndex={0}
-                onClick={() => setDetailItem(item)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setDetailItem(item);
-                  }
-                }}
-                sx={{
-                  p: 1,
-                  borderRadius: 1,
-                  bgcolor: "background.paper",
-                  border: "1px solid",
-                  borderColor: "divider",
-                  cursor: "pointer",
-                }}
-              >
-                <Typography sx={{ fontWeight: 600, fontSize: fluidFontSize(0.75, 0.85) }}>
-                  {item.product_name || getProductName(item.product_id)}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                  Lote: {item.batch_number || "N/A"} · {getItemLocation(item)}
-                </Typography>
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mt: 0.5 }}>
-                  <Typography variant="caption">
-                    {item.expiry_date ? formatDate(item.expiry_date) : "-"}
-                  </Typography>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-                    <Typography variant="caption" sx={{ fontWeight: 600 }}>
-                      Cant: {item.quantity_available}
-                    </Typography>
-                    <IconButton
-                      size="small"
-                      title="Ajustar alertas de este producto"
-                      aria-label="Ajustar alertas de este producto"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setThresholdItem(item);
-                      }}
-                    >
-                      <TuneIcon fontSize="small" />
-                    </IconButton>
-                  </Box>
-                </Box>
-              </Box>
-            ))}
-          </Box>
-          {moreLink}
-        </>
-      );
-    }
-
-    return (
-      <>
-        <TableContainer sx={{ maxHeight: 320 }}>
-          <Table size="small" stickyHeader>
-            <TableHead>
-              <TableRow>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Producto</TableCell>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Lote</TableCell>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Ubicación</TableCell>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }}>Vencimiento</TableCell>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }} align="right">Cantidad</TableCell>
-                <TableCell sx={{ fontWeight: "bold", fontSize: fluidFontSize(0.7, 0.8) }} align="right">Alertas</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {visible.map((item) => (
-                <TableRow
-                  key={item.inventory_id}
-                  hover
-                  onClick={() => setDetailItem(item)}
-                  sx={{ cursor: "pointer" }}
-                >
-                  <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }}>
-                    {item.product_name || getProductName(item.product_id)}
-                  </TableCell>
-                  <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }}>{item.batch_number || "N/A"}</TableCell>
-                  <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }}>{getItemLocation(item)}</TableCell>
-                  <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }}>
-                    {item.expiry_date ? formatDate(item.expiry_date) : "-"}
-                  </TableCell>
-                  <TableCell sx={{ fontSize: fluidFontSize(0.7, 0.85) }} align="right">
-                    {item.quantity_available}
-                  </TableCell>
-                  <TableCell align="right" sx={{ py: 0 }}>
-                    <IconButton
-                      size="small"
-                      title="Ajustar alertas de este producto"
-                      aria-label="Ajustar alertas de este producto"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setThresholdItem(item);
-                      }}
-                    >
-                      <TuneIcon fontSize="small" />
-                    </IconButton>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-        {moreLink}
-      </>
-    );
-  };
-
   const outOfStockCount = areaScopedInventory.filter(item => item.quantity_available === 0).length;
   const filteredInventory = useMemo(
     () => areaScopedInventory.filter((item) => showOutOfStock || item.quantity_available > 0),
     [areaScopedInventory, showOutOfStock]
   );
+
+  const alertFilters: {
+    key: AlertFilter;
+    label: string;
+    shortLabel: string;
+    count: number;
+    icon: React.ReactNode;
+    tone: { bg: string; fg: string };
+  }[] = [
+    { key: "all", label: "Todos los lotes", shortLabel: "Todos", count: filteredInventory.length, icon: <Inventory2Icon />, tone: { bg: "#E3F1EC", fg: "#0B6B58" } },
+    { key: "expired", label: "Vencidos con stock", shortLabel: "Vencidos", count: expiredItems.length, icon: <EventBusyIcon />, tone: { bg: "#FCE8E6", fg: "#A8231A" } },
+    { key: "expiring", label: "Próximos a vencer", shortLabel: "Por vencer", count: expiringItems.length, icon: <ScheduleIcon />, tone: { bg: "#FDF1DF", fg: "#8A4B06" } },
+    { key: "low_stock", label: "Stock bajo", shortLabel: "Bajo", count: lowStockItems.length, icon: <TrendingDownIcon />, tone: { bg: "#FDF1DF", fg: "#8A4B06" } },
+  ];
+
+  const alertScopedInventory =
+    alertFilter === "expired"
+      ? expiredItems
+      : alertFilter === "expiring"
+        ? expiringItems
+        : alertFilter === "low_stock"
+          ? lowStockItems
+          : filteredInventory;
+
   // useMemo porque smartSearch recorre además dos campos TEXT largos por lote.
   const visibleInventory = useMemo(
     () =>
-      smartSearch(filteredInventory, searchText, (item) => [
+      smartSearch(alertScopedInventory, searchText, (item) => [
         item.product_name || getProductName(item.product_id),
         item.product_active_ingredient,
         item.batch_number,
@@ -521,8 +413,19 @@ function InventoryContent() {
         item.product_description,
         item.product_possible_uses,
       ]),
-    [filteredInventory, searchText, getProductName]
+    [alertScopedInventory, searchText, getProductName]
   );
+
+  const expiryChip = (item: Inventory) => {
+    if (item.quantity_available > 0 && isExpired(item.expiry_date)) {
+      return <Chip label="Vencido" color="error" size="small" />;
+    }
+    if (item.quantity_available > 0 && isItemAboutToExpire(item)) {
+      const days = getDaysUntilExpiry(item.expiry_date);
+      return <Chip label={days === 0 ? "Vence hoy" : `Vence en ${days} d`} color="warning" size="small" />;
+    }
+    return null;
+  };
 
   const columns: GridColDef[] = [
     { field: "inventory_id", headerName: "ID", flex: 0.5, minWidth: 50, maxWidth: 70 },
@@ -530,87 +433,24 @@ function InventoryContent() {
       field: "product_name",
       headerName: "Producto",
       flex: 2,
-      minWidth: 150,
+      minWidth: 180,
       valueGetter: (params) => getProductName(params),
-    },
-    { 
-      field: "batch_number", 
-      headerName: "Lote", 
-      flex: 1, 
-      minWidth: 80,
-    },
-    {
-      field: "expiry_date",
-      headerName: "Vencimiento",
-      flex: 1.5,
-      minWidth: 120,
-      renderCell: (params: GridRenderCellParams) => {
-        const expired = isExpired(params.value);
-        const aboutToExpire = !expired && isItemAboutToExpire(params.row);
-        
-        return (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-            <Typography 
-              variant="body2" 
-              sx={{ 
-                fontSize: fluidFontSize(0.75, 0.875),
-                color: expired ? 'error.main' : 'inherit',
-                fontWeight: expired ? 'bold' : 'normal'
-              }}
-            >
-              {params.value ? formatDate(params.value) : "-"}
-            </Typography>
-            {expired && (
-              <Chip
-                icon={<WarningIcon />}
-                label="VENCIDO"
-                color="error"
-                size="small"
-                sx={{ fontSize: fluidFontSize(0.6, 0.75), fontWeight: 'bold' }}
-              />
-            )}
-            {aboutToExpire && (
-              <Chip
-                icon={<WarningIcon />}
-                label="Próximo"
-                color="warning"
-                size="small"
-                sx={{ fontSize: fluidFontSize(0.6, 0.75) }}
-              />
-            )}
-            {params.row.expiry_is_approximate && (
-              <Chip
-                label="Fecha aprox."
-                variant="outlined"
-                size="small"
-                sx={{ fontSize: fluidFontSize(0.6, 0.75) }}
-              />
-            )}
-          </Box>
-        );
-      },
-    },
-    {
-      field: "quantity_available",
-      headerName: "Cantidad",
-      flex: 1.2,
-      minWidth: 100,
       renderCell: (params: GridRenderCellParams) => (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <Typography variant="body2" sx={{ fontSize: fluidFontSize(0.75, 0.875) }}>
-            {params.value}
-          </Typography>
-          {isItemLowStock(params.row) && (
-            <Chip
-              icon={<WarningIcon />}
-              label="Bajo"
-              color="warning"
-              size="small"
-              sx={{ fontSize: fluidFontSize(0.6, 0.75) }}
-            />
+        <Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{params.value}</Typography>
+          {(params.row.product_concentration || params.row.product_laboratory) && (
+            <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+              {[params.row.product_concentration, params.row.product_laboratory].filter(Boolean).join(" · ")}
+            </Typography>
           )}
         </Box>
       ),
+    },
+    {
+      field: "batch_number",
+      headerName: "Lote",
+      flex: 0.9,
+      minWidth: 90,
     },
     {
       field: "area_full_path",
@@ -620,51 +460,88 @@ function InventoryContent() {
       valueGetter: (params, row) => params || row.area_name || "Sin asignar",
     },
     {
+      field: "expiry_date",
+      headerName: "Vencimiento",
+      flex: 1.2,
+      minWidth: 130,
+      renderCell: (params: GridRenderCellParams) => (
+        <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 0.5 }}>
+          <Typography sx={{ fontSize: 14, fontVariantNumeric: "tabular-nums" }}>
+            {params.value ? formatDate(params.value) : "—"}
+          </Typography>
+          {expiryChip(params.row)}
+          {params.row.expiry_is_approximate && <Chip label="Fecha aprox." size="small" />}
+        </Box>
+      ),
+    },
+    {
+      field: "quantity_available",
+      headerName: "Cantidad",
+      flex: 0.8,
+      minWidth: 90,
+      align: "right",
+      headerAlign: "right",
+      renderCell: (params: GridRenderCellParams) => {
+        const low = isItemLowStock(params.row);
+        return (
+          <Box sx={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 0.5, width: "100%" }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", color: low ? "warning.dark" : "text.primary" }}>
+              {params.value}
+            </Typography>
+            {low && <Chip label="Bajo" color="warning" size="small" />}
+          </Box>
+        );
+      },
+    },
+    {
       field: "purchase_price",
       headerName: "P. Compra",
-      flex: 1,
-      minWidth: 80,
-      valueFormatter: (params) => `$${params || 0}`,
+      flex: 0.8,
+      minWidth: 90,
+      align: "right",
+      headerAlign: "right",
+      valueFormatter: (params) => formatMoney(params),
     },
     {
       field: "sale_price",
       headerName: "P. Venta",
-      flex: 1,
-      minWidth: 80,
-      valueFormatter: (params) => `$${params || 0}`,
+      flex: 0.8,
+      minWidth: 90,
+      align: "right",
+      headerAlign: "right",
+      valueFormatter: (params) => formatMoney(params),
     },
     {
       field: "actions",
       headerName: "Acciones",
-      width: 200,
+      width: 176,
       sortable: false,
+      align: "right",
+      headerAlign: "right",
       renderCell: (params: GridRenderCellParams) => (
-        <Box>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", width: "100%" }}>
           <IconButton
             aria-label="Ver detalle del lote"
             size="small"
             onClick={() => setDetailItem(params.row)}
-            color="default"
             title="Ver detalle"
           >
-            <VisibilityIcon />
+            <VisibilityIcon fontSize="small" />
           </IconButton>
           <IconButton
             aria-label="Transferir lote"
             size="small"
             onClick={() => handleOpenTransfer(params.row)}
-            color="primary"
             title="Transferir"
           >
-            <SwapHorizIcon />
+            <SwapHorizIcon fontSize="small" />
           </IconButton>
           <IconButton
             aria-label="Editar lote"
             size="small"
             onClick={() => handleEdit(params.row)}
-            color="primary"
           >
-            <EditIcon />
+            <EditIcon fontSize="small" />
           </IconButton>
           <IconButton
             aria-label="Eliminar lote"
@@ -672,104 +549,106 @@ function InventoryContent() {
             onClick={() => handleDelete(params.row.inventory_id)}
             color="error"
           >
-            <DeleteIcon />
+            <DeleteIcon fontSize="small" />
           </IconButton>
         </Box>
       ),
     },
   ];
 
+  const mobileLots = visibleInventory.slice(0, mobileLimit);
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Inventario"
-          subtitle="Control de lotes, existencias y vencimientos"
-          icon={<InventoryIconOutlined />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAdd}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-                maxWidth: { xs: "100%", sm: "auto" },
-              }}
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Lotes y stock"
+        subtitle={loading ? undefined : `${filteredInventory.length} lotes con stock${effectiveAreaFilter === "all" ? "" : " en el área elegida"}`}
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
+            Nuevo lote
+          </Button>
+        }
+      />
+
+      {/* Filtros por alerta: tarjetas en escritorio, chips en móvil */}
+      <Box
+        role="group"
+        aria-label="Filtrar por alerta"
+        sx={{ display: { xs: "none", sm: "grid" }, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 1.5, mb: 2.5 }}
+      >
+        {alertFilters.map((filter) => {
+          const active = alertFilter === filter.key;
+          return (
+            <Card
+              key={filter.key}
+              sx={{ borderColor: active ? "primary.main" : undefined, borderWidth: active ? 2 : 1 }}
             >
-              Agregar Item
-            </Button>
-          }
-        />
-
-        {/* Alertas de bajo stock y vencimiento */}
-        {(expiredItems.length > 0 || lowStockItems.length > 0 || expiringItems.length > 0) && (
-          <Box sx={{ mb: 3, display: "flex", flexDirection: "column", gap: 2 }}>
-            {expiredItems.length > 0 && (
-              <Alert
-                severity="error"
-                icon={false}
-                sx={{
-                  fontSize: fluidFontSize(0.75, 0.875),
-                  "& .MuiAlert-message": { width: "100%", py: 0 },
-                }}
+              <CardActionArea
+                aria-pressed={active}
+                onClick={() => setAlertFilter(filter.key)}
+                sx={{ p: 2, display: "flex", alignItems: "center", justifyContent: "flex-start", gap: 1.5 }}
               >
-                <Typography variant="subtitle2" sx={{ fontWeight: "bold", mb: 1 }}>
-                  🚨 Productos VENCIDOS ({expiredItems.length})
-                </Typography>
-                {renderAlertTable(expiredItems, "expired")}
-              </Alert>
-            )}
+                <Box sx={{ width: 40, height: 40, borderRadius: "10px", bgcolor: filter.tone.bg, color: filter.tone.fg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  {filter.icon}
+                </Box>
+                <Box>
+                  <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 22, fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: "tabular-nums" }}>
+                    {filter.count}
+                  </Typography>
+                  <Typography sx={{ fontSize: 13, fontWeight: 500, color: "text.secondary" }}>{filter.label}</Typography>
+                </Box>
+              </CardActionArea>
+            </Card>
+          );
+        })}
+      </Box>
+      <Box
+        role="group"
+        aria-label="Filtrar por alerta"
+        sx={{ display: { xs: "flex", sm: "none" }, gap: 1, overflowX: "auto", mb: 1.5, pb: 0.5 }}
+      >
+        {alertFilters.map((filter) => {
+          const active = alertFilter === filter.key;
+          return (
+            <Chip
+              key={filter.key}
+              clickable
+              aria-pressed={active}
+              onClick={() => setAlertFilter(filter.key)}
+              label={filter.key === "all" ? filter.shortLabel : `${filter.shortLabel} ${filter.count}`}
+              sx={{
+                height: 36,
+                borderRadius: 999,
+                flexShrink: 0,
+                fontWeight: 600,
+                bgcolor: active ? "#0E2A24" : filter.tone.bg,
+                color: active ? "#FFFFFF" : filter.tone.fg,
+                "&:hover": { bgcolor: active ? "#0E2A24" : filter.tone.bg },
+              }}
+            />
+          );
+        })}
+      </Box>
 
-            {lowStockItems.length > 0 && (
-              <Alert
-                severity="warning"
-                icon={false}
-                sx={{
-                  fontSize: fluidFontSize(0.75, 0.875),
-                  "& .MuiAlert-message": { width: "100%", py: 0 }
-                }}
-              >
-                <Typography variant="subtitle2" sx={{ fontWeight: "bold", mb: 1 }}>
-                  ⚠️ Productos con bajo stock ({lowStockItems.length})
-                </Typography>
-                {renderAlertTable(lowStockItems, "lowStock")}
-              </Alert>
-            )}
-
-            {expiringItems.length > 0 && (
-              <Alert
-                severity="warning"
-                icon={false}
-                sx={{
-                  fontSize: fluidFontSize(0.75, 0.875),
-                  "& .MuiAlert-message": { width: "100%", py: 0 }
-                }}
-              >
-                <Typography variant="subtitle2" sx={{ fontWeight: "bold", mb: 1 }}>
-                  📅 Productos próximos a vencer ({expiringItems.length})
-                </Typography>
-                {renderAlertTable(expiringItems, "expiring")}
-              </Alert>
-            )}
-          </Box>
-        )}
-
+      <Card sx={{ p: 0, overflow: "visible", bgcolor: { xs: "transparent", sm: "background.paper" }, border: { xs: "none", sm: "1px solid #E1E8E6" } }}>
         <Box
           sx={{
             display: "flex",
             flexDirection: { xs: "column", sm: "row" },
-            gap: 1.5,
-            mb: 1,
+            gap: 1.25,
+            p: { xs: 0, sm: 2 },
+            mb: { xs: 1.5, sm: 0 },
             flexWrap: "wrap",
             alignItems: { xs: "stretch", sm: "center" },
+            borderBottom: { xs: "none", sm: "1px solid #E1E8E6" },
           }}
         >
           <TextField
             size="small"
-            placeholder="Buscar por nombre, principio activo, uso, lote, código…"
+            placeholder="Producto, lote, principio activo, código…"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
+            inputProps={{ "aria-label": "Buscar lote" }}
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -777,7 +656,7 @@ function InventoryContent() {
                 </InputAdornment>
               ),
             }}
-            sx={{ flex: { xs: "1 1 auto", sm: "1 1 220px" }, width: { xs: "100%", sm: "auto" } }}
+            sx={{ flex: { xs: "1 1 auto", sm: "1 1 260px" }, width: { xs: "100%", sm: "auto" } }}
           />
           <TextField
             select
@@ -802,76 +681,103 @@ function InventoryContent() {
               </MenuItem>
             ))}
           </TextField>
-          <FormControlLabel
-            control={
-              <Switch
-                checked={showOutOfStock}
-                onChange={(e) => setShowOutOfStock(e.target.checked)}
-                size="small"
-              />
-            }
-            label={`Mostrar agotados${outOfStockCount > 0 ? ` (${outOfStockCount})` : ""}`}
-            sx={{
-              ml: { xs: 0, sm: "auto" },
-              "& .MuiFormControlLabel-label": { fontSize: fluidFontSize(0.75, 0.875) },
-            }}
-          />
+          {alertFilter === "all" && (
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={showOutOfStock}
+                  onChange={(e) => setShowOutOfStock(e.target.checked)}
+                  size="small"
+                />
+              }
+              label={`Mostrar agotados${outOfStockCount > 0 ? ` (${outOfStockCount})` : ""}`}
+              sx={{ ml: { xs: 0, sm: "auto" }, "& .MuiFormControlLabel-label": { fontSize: 14 } }}
+            />
+          )}
         </Box>
 
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
-          <DataGrid
-            slots={{
-              noRowsOverlay: () => (
-                <GridEmptyState
-                  message="No hay lotes de inventario todavía"
-                  actionLabel="Agregar lote"
-                  onAction={handleAdd}
-                />
-              ),
-            }}
-            rows={visibleInventory}
-            columns={columns}
-            getRowId={(row) => row.inventory_id}
-            loading={loading}
-            autoHeight
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            columnVisibilityModel={
-              isMobile
-                ? {
-                    inventory_id: false,
-                    batch_number: false,
-                    expiry_date: false,
-                    area_full_path: false,
-                    purchase_price: false,
-                    sale_price: false,
-                  }
-                : {}
-            }
-            sx={{
-              "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
-              "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
-              "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-              },
-            }}
-          />
-        </Box>
-        {error && (
-          <Typography color="error" mt={2}>
-            {error}
-          </Typography>
+        {isMobile ? (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 1.25 }}>
+            {!loading && visibleInventory.length === 0 && (
+              <GridEmptyState message="No hay lotes que coincidan" actionLabel="Agregar lote" onAction={handleAdd} />
+            )}
+            {mobileLots.map((item) => {
+              const low = isItemLowStock(item);
+              return (
+                <Card key={item.inventory_id}>
+                  <CardActionArea onClick={() => setDetailItem(item)} sx={{ p: 1.75, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 1 }}>
+                    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1.25 }}>
+                      <Box sx={{ minWidth: 0 }}>
+                        <Typography sx={{ fontSize: 15, fontWeight: 700 }}>
+                          {item.product_name || getProductName(item.product_id)}
+                        </Typography>
+                        <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                          Lote {item.batch_number || "N/A"} · {getItemLocation(item)}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+                        <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 20, fontWeight: 800, lineHeight: 1.1, color: low ? "warning.dark" : "text.primary", fontVariantNumeric: "tabular-nums" }}>
+                          {item.quantity_available}
+                        </Typography>
+                        <Typography sx={{ fontSize: 11, color: "text.secondary" }}>unidades</Typography>
+                      </Box>
+                    </Box>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", fontSize: 12, color: "text.secondary" }}>
+                      <span>Vence {item.expiry_date ? formatDate(item.expiry_date) : "—"}</span>
+                      {expiryChip(item)}
+                      {low && <Chip label="Bajo" color="warning" size="small" />}
+                      {item.expiry_is_approximate && <Chip label="Fecha aprox." size="small" />}
+                      <Box component="span" sx={{ ml: "auto", fontWeight: 600, color: "text.primary" }}>
+                        {formatMoney(item.sale_price)}
+                      </Box>
+                    </Box>
+                  </CardActionArea>
+                </Card>
+              );
+            })}
+            {visibleInventory.length > mobileLots.length && (
+              <Button variant="outlined" onClick={() => setMobileLimit((n) => n + MOBILE_PAGE)}>
+                Mostrar más ({visibleInventory.length - mobileLots.length} restantes)
+              </Button>
+            )}
+          </Box>
+        ) : (
+          <Box sx={{ width: "100%", overflowX: "auto" }}>
+            <DataGrid
+              slots={{
+                noRowsOverlay: () => (
+                  <GridEmptyState
+                    message="No hay lotes de inventario todavía"
+                    actionLabel="Agregar lote"
+                    onAction={handleAdd}
+                  />
+                ),
+              }}
+              rows={visibleInventory}
+              columns={columns}
+              getRowId={(row) => row.inventory_id}
+              loading={loading}
+              autoHeight
+              getRowHeight={() => "auto"}
+              initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
+              pageSizeOptions={[10, 25, 50]}
+              disableRowSelectionOnClick
+              columnVisibilityModel={{ inventory_id: false }}
+              sx={{
+                "& .MuiDataGrid-cell:focus": { outline: "none" },
+                "& .MuiDataGrid-cell": { py: 1.25, display: "flex", alignItems: "center" },
+                "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
+                "--DataGrid-overlayHeight": "220px",
+              }}
+            />
+          </Box>
         )}
-      </Paper>
+      </Card>
+      {error && (
+        <Typography color="error" mt={2}>
+          {error}
+        </Typography>
+      )}
 
       {confirmDialog}
 
@@ -926,6 +832,7 @@ function InventoryContent() {
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={snackbar.severity}
@@ -938,6 +845,7 @@ function InventoryContent() {
     </Box>
   );
 }
+
 
 // useSearchParams obliga a un límite de Suspense (mismo patrón que /areas).
 export default function InventoryPage() {

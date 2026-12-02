@@ -20,8 +20,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[] | "*"> = {
     "/orders",
     "/suppliers",
     "/reports",
+    "/mas",
   ],
-  cajero: ["/dashboard", "/sells", "/cash-register-closures", "/inventory"],
+  // "/mas" es el menú móvil con las secciones que no caben en la barra de pestañas.
+  cajero: ["/dashboard", "/sells", "/cash-register-closures", "/inventory", "/mas"],
 };
 
 export function roleCanAccess(role: UserRole, pathname: string): boolean {
@@ -49,11 +51,17 @@ const API_DOMAIN_TO_PAGE_PATH: Record<string, string> = {
   configuracion: "/configuracion",
 };
 
-export function roleCanAccessApi(role: UserRole, pathname: string): boolean {
+// Datos de referencia que leen pantallas a las que todos los roles acceden
+// (Lotes y stock necesita productos, áreas y umbrales): su GET no se restringe
+// por rol; escribirlos sí.
+const SHARED_READ_API_DOMAINS = new Set(["products", "inventory-areas", "configuracion"]);
+
+export function roleCanAccessApi(role: UserRole, pathname: string, method = "GET"): boolean {
   // pathname es del tipo "/api/<dominio>/...". Dominios sin página asociada
   // (auth, cron) no tienen restricción de rol aquí — se autentican por su
   // propio mecanismo (sesión ya verificada antes de llegar aquí, o CRON_SECRET).
   const domain = pathname.split("/")[2];
+  if (method === "GET" && SHARED_READ_API_DOMAINS.has(domain)) return true;
   const pagePath = API_DOMAIN_TO_PAGE_PATH[domain];
   if (!pagePath) return true;
   return roleCanAccess(role, pagePath);

@@ -405,14 +405,6 @@ export function TopProductsTab() {
           }
           sx={{
             "& .MuiDataGrid-cell:focus": { outline: "none" },
-            "& .MuiDataGrid-columnHeader": {
-              backgroundColor: (theme) => theme.palette.primary.light,
-              color: "white",
-              fontSize: fluidFontSize(0.75, 0.875),
-            },
-            "& .MuiDataGrid-row:nth-of-type(even)": {
-              backgroundColor: (theme) => theme.palette.action.hover,
-            },
             "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
             "--DataGrid-overlayHeight": "220px",
             "& .MuiDataGrid-cell": {

@@ -60,7 +60,7 @@ export function InventoryForm({
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
         <DialogTitle>
-          {isEditing ? "Editar Inventario" : "Nuevo Item de Inventario"}
+          {isEditing ? "Editar lote" : "Nuevo lote"}
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>

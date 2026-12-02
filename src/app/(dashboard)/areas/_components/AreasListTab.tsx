@@ -16,7 +16,7 @@ import {
 import type { Theme } from "@mui/material/styles";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import { InventoryArea } from "@/types";
+import { AREA_TYPE_LABELS, InventoryArea } from "@/types";
 import { buildAreaOptions } from "@/utils/areaTree";
 
 interface AreasListTabProps {
@@ -55,7 +55,7 @@ export function AreasListTab({ areas, loading, onEdit, onDelete }: AreasListTabP
           >
             <Typography sx={{ fontWeight: 600 }}>{label}</Typography>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5, flexWrap: "wrap" }}>
-              <Chip label={area.type} size="small" variant="outlined" />
+              <Chip label={AREA_TYPE_LABELS[area.type]} size="small" variant="outlined" />
               <Chip
                 label={area.is_active ? "Activa" : "Inactiva"}
                 color={area.is_active ? "success" : "default"}
@@ -86,17 +86,17 @@ export function AreasListTab({ areas, loading, onEdit, onDelete }: AreasListTabP
       <Table size="small">
         <TableHead>
           <TableRow>
-            <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Nombre</TableCell>
-            <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Tipo</TableCell>
-            <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Estado</TableCell>
-            <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>Acciones</TableCell>
+            <TableCell>Nombre</TableCell>
+            <TableCell>Tipo</TableCell>
+            <TableCell>Estado</TableCell>
+            <TableCell>Acciones</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {treeOptions.map(({ area, label }) => (
-            <TableRow key={area.area_id} sx={{ "&:nth-of-type(even)": { bgcolor: "action.hover" } }}>
+            <TableRow key={area.area_id}>
               <TableCell>{label}</TableCell>
-              <TableCell>{area.type}</TableCell>
+              <TableCell>{AREA_TYPE_LABELS[area.type]}</TableCell>
               <TableCell>
                 <Chip
                   label={area.is_active ? "Activa" : "Inactiva"}

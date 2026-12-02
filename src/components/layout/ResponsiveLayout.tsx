@@ -1,56 +1,46 @@
 "use client";
 
-import { useState } from "react";
 import { Box, CssBaseline } from "@mui/material";
-import { Sidebar } from "./Sidebar";
-import { MobileAppBar } from "./MobileAppBar";
-
-const DRAWER_WIDTH = 250;
+import { Sidebar, DRAWER_WIDTH } from "./Sidebar";
+import { MobileTabBar, MOBILE_TAB_BAR_HEIGHT } from "./MobileTabBar";
 
 interface ResponsiveLayoutProps {
   children: React.ReactNode;
 }
 
 export function ResponsiveLayout({ children }: ResponsiveLayoutProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
-  const handleDrawerToggle = () => {
-    setMobileOpen(!mobileOpen);
-  };
-
   return (
     <Box sx={{ display: "flex", minHeight: "100vh" }}>
       <CssBaseline />
-      
-      {/* Mobile App Bar */}
-      <MobileAppBar onMenuClick={handleDrawerToggle} />
-      
-      {/* Sidebar */}
-      <Sidebar 
-        mobileOpen={mobileOpen} 
-        onMobileToggle={handleDrawerToggle} 
-      />
-      
-      {/* Main Content */}
+
+      <Sidebar />
+
       <Box
         component="main"
         sx={{
           flexGrow: 1,
-          p: { xs: 2, sm: 3 },
-          width: { 
-            xs: '100%', 
-            md: `calc(100% - ${DRAWER_WIDTH}px)` 
+          minWidth: 0,
+          width: {
+            xs: "100%",
+            md: `calc(100% - ${DRAWER_WIDTH}px)`,
           },
-          minHeight: '100vh',
-          display: "flex",
-          flexDirection: "column",
+          minHeight: "100vh",
           backgroundColor: "background.default",
-          // Add top margin for mobile app bar
-          mt: { xs: '64px', md: 0 },
+          px: { xs: 2, sm: 3, md: 5 },
+          pt: { xs: 2.5, md: 3.5 },
+          // En móvil se deja sitio para la barra de pestañas fija.
+          pb: {
+            xs: `calc(${MOBILE_TAB_BAR_HEIGHT + 24}px + env(safe-area-inset-bottom))`,
+            md: 5,
+          },
         }}
       >
-        {children}
+        <Box sx={{ maxWidth: 1180, mx: "auto", display: "flex", flexDirection: "column", minHeight: "100%" }}>
+          {children}
+        </Box>
       </Box>
+
+      <MobileTabBar />
     </Box>
   );
 }

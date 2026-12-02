@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import type {
   CashRegisterClosure,
   CashRegisterClosureFormData,
@@ -27,11 +27,12 @@ export function useCashRegisterClosures() {
     fetchClosures();
   }, []);
 
-  const getPendingSummary = async (): Promise<PendingClosureSummary> => {
+  // Estable entre renders: CloseCashRegisterDialog y la página lo usan como dependencia de efectos.
+  const getPendingSummary = useCallback(async (): Promise<PendingClosureSummary> => {
     const response = await fetch("/api/cash-register-closures/pending");
     if (!response.ok) throw new Error("Error al obtener el resumen de cierre pendiente");
     return response.json();
-  };
+  }, []);
 
   const createClosure = async (data: CashRegisterClosureFormData) => {
     try {

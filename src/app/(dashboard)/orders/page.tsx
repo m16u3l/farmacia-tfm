@@ -4,23 +4,20 @@ import { useEffect, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
+  Card,
   Button,
   IconButton,
   Snackbar,
   Alert,
   Chip,
+  Tabs,
+  Tab,
   Tooltip,
-  useMediaQuery,
 } from "@mui/material";
-import type { Theme } from "@mui/material/styles";
-import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
+import EditIcon from "@mui/icons-material/EditOutlined";
+import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import CheckCircleIcon from "@mui/icons-material/CheckCircleOutline";
-import BlockIcon from "@mui/icons-material/Block";
-import LocalMallIcon from "@mui/icons-material/LocalMallOutlined";
 import { Order, OrderFormData, OrderStatus, ExpenseFormData } from "@/types";
 import { OrderForm } from "@/components/orders/OrderForm";
 import { ExpenseForm } from "@/components/expenses/ExpenseForm";
@@ -28,7 +25,18 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { fluidFontSize } from "@/utils/fluidType";
+
+const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  pendiente: "Pendiente",
+  comprado: "Comprado",
+  descartado: "Descartado",
+};
+
+const ORDER_STATUS_COLOR: Record<OrderStatus, "warning" | "success" | "default"> = {
+  pendiente: "warning",
+  comprado: "success",
+  descartado: "default",
+};
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
@@ -47,7 +55,6 @@ export default function OrdersPage() {
     severity: "success" as "success" | "error",
   });
   const { confirm, confirmDialog } = useConfirmDialog();
-  const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
   const { user } = useCurrentUser();
   const isAdmin = user?.role === "admin";
   // Gasto opcional ofrecido al admin al marcar una solicitud como comprada
@@ -221,211 +228,119 @@ export default function OrdersPage() {
     }
   };
 
-  const getStatusColor = (status: string): "warning" | "success" | "default" => {
-    switch (status) {
-      case "pendiente":
-        return "warning";
-      case "comprado":
-        return "success";
-      default:
-        return "default";
-    }
-  };
-
-  const columns: GridColDef[] = [
-    {
-      field: "order_date",
-      headerName: "Fecha",
-      flex: 1,
-      minWidth: 100,
-      renderCell: (params: GridRenderCellParams) => (
-        <Typography variant="body2" sx={{ fontSize: fluidFontSize(0.75, 0.875) }}>
-          {formatDate(params.value)}
-        </Typography>
-      ),
-    },
-    {
-      field: "products",
-      headerName: "Productos faltantes",
-      flex: 2.5,
-      minWidth: 200,
-      sortable: false,
-      renderCell: (params: GridRenderCellParams) => {
-        const products = params.row.products as Order["products"];
-        const uniqueProducts = Array.from(
-          new Map(products.map((p) => [p.product_id, p])).values()
-        );
-        return (
-          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5, py: 0.5 }}>
-            {uniqueProducts.map((p) => (
-              <Chip
-                key={p.product_id}
-                label={p.name}
-                size="small"
-                sx={{ fontSize: fluidFontSize(0.65, 0.75) }}
-              />
-            ))}
-          </Box>
-        );
-      },
-    },
-    {
-      field: "note",
-      headerName: "Nota",
-      flex: 2,
-      minWidth: 150,
-      renderCell: (params: GridRenderCellParams) => (
-        <Typography
-          variant="body2"
-          color="text.secondary"
-          sx={{ fontSize: fluidFontSize(0.75, 0.875), whiteSpace: "normal" }}
-        >
-          {params.value || "—"}
-        </Typography>
-      ),
-    },
-    {
-      field: "status",
-      headerName: "Estado",
-      flex: 1,
-      minWidth: 110,
-      renderCell: (params: GridRenderCellParams) => (
-        <Chip
-          label={String(params.value ?? "").toUpperCase()}
-          color={getStatusColor(String(params.value ?? ""))}
-          size="small"
-          sx={{ fontSize: fluidFontSize(0.6, 0.75), fontWeight: 'bold' }}
-        />
-      ),
-    },
-    {
-      field: "actions",
-      headerName: "Acciones",
-      width: 160,
-      sortable: false,
-      renderCell: (params: GridRenderCellParams) => {
-        const order = params.row as Order;
-        const isPending = order.status === "pendiente";
-        return (
-          <Box>
-            {isPending && (
-              <>
-                <Tooltip title="Marcar como comprado">
-                  <IconButton
-                    aria-label="Marcar como comprado"
-                    size="small"
-                    onClick={() => handleStatusChange(order, "comprado")}
-                    color="success"
-                  >
-                    <CheckCircleIcon />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Descartar">
-                  <IconButton
-                    aria-label="Descartar solicitud"
-                    size="small"
-                    onClick={() => handleStatusChange(order, "descartado")}
-                  >
-                    <BlockIcon />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Editar">
-                  <IconButton
-                    aria-label="Editar solicitud"
-                    size="small"
-                    onClick={() => handleEdit(order)}
-                    color="primary"
-                  >
-                    <EditIcon />
-                  </IconButton>
-                </Tooltip>
-              </>
-            )}
-            <Tooltip title="Eliminar">
-              <IconButton
-                aria-label="Eliminar solicitud"
-                size="small"
-                onClick={() => handleDelete(order.order_id)}
-                color="error"
-              >
-                <DeleteIcon />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        );
-      },
-    },
-  ];
+  const [statusTab, setStatusTab] = useState<OrderStatus>("pendiente");
+  const countByStatus = (status: OrderStatus) => orders.filter((o) => o.status === status).length;
+  const visibleOrders = orders.filter((o) => o.status === statusTab);
 
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Órdenes de Compra"
-          subtitle="Productos faltantes que se necesita comprar"
-          icon={<LocalMallIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={handleAdd}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-                maxWidth: { xs: "100%", sm: "auto" },
-              }}
-            >
-              Reportar faltante
-            </Button>
-          }
-        />
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Reposición"
+        subtitle="Productos que faltan y hay que comprar"
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={handleAdd}>
+            Reportar faltante
+          </Button>
+        }
+      />
 
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
-          <DataGrid
-            slots={{
-              noRowsOverlay: () => (
-                <GridEmptyState
-                  message="No hay solicitudes de reposición todavía"
-                  actionLabel="Nueva solicitud"
-                  onAction={handleAdd}
-                />
-              ),
-            }}
-            rows={orders}
-            columns={columns}
-            getRowId={(row) => row.order_id}
-            loading={loading}
-            autoHeight
-            getRowHeight={() => "auto"}
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            columnVisibilityModel={isMobile ? { note: false } : {}}
-            sx={{
-              "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
-              "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
-              "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-                display: "flex",
-                alignItems: "center",
-              },
-            }}
+      <Tabs
+        value={statusTab}
+        onChange={(_, value) => setStatusTab(value)}
+        variant="scrollable"
+        scrollButtons={false}
+        aria-label="Estado de las solicitudes"
+        sx={{ mt: -1, mb: 2.5 }}
+      >
+        <Tab value="pendiente" label={`Pendientes · ${countByStatus("pendiente")}`} />
+        <Tab value="comprado" label="Comprados" />
+        <Tab value="descartado" label="Descartados" />
+      </Tabs>
+
+      {!loading && visibleOrders.length === 0 && (
+        <Card sx={{ p: 2 }}>
+          <GridEmptyState
+            message={statusTab === "pendiente" ? "No hay productos faltantes por comprar" : "No hay solicitudes en este estado"}
+            actionLabel="Reportar faltante"
+            onAction={handleAdd}
           />
-        </Box>
-        {error && (
-          <Typography color="error" mt={2}>
-            {error}
-          </Typography>
-        )}
-      </Paper>
+        </Card>
+      )}
+
+      <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 340px), 1fr))", gap: 2 }}>
+        {visibleOrders.map((order) => {
+          const isPending = order.status === "pendiente";
+          const uniqueProducts = Array.from(new Map(order.products.map((p) => [p.product_id, p])).values());
+          return (
+            <Card component="article" key={order.order_id} sx={{ p: { xs: 1.75, md: 2.25 }, display: "flex", flexDirection: "column", gap: 1.5 }}>
+              <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1 }}>
+                <Typography sx={{ fontSize: 13, color: "text.secondary" }}>{formatDate(order.order_date)}</Typography>
+                <Chip label={ORDER_STATUS_LABELS[order.status]} color={ORDER_STATUS_COLOR[order.status]} size="small" />
+              </Box>
+              <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+                {uniqueProducts.map((p) => (
+                  <Box
+                    key={p.product_id}
+                    component="span"
+                    sx={{ fontSize: 13, fontWeight: 600, px: 1.25, py: 0.75, borderRadius: 2, bgcolor: "background.default", border: "1px solid", borderColor: "divider" }}
+                  >
+                    {p.name}
+                  </Box>
+                ))}
+              </Box>
+              {order.note && (
+                <Typography sx={{ fontSize: 14, color: "#3E4F4A", lineHeight: 1.45 }}>{order.note}</Typography>
+              )}
+              <Box sx={{ display: "flex", gap: 1, alignItems: "center", pt: 1.25, mt: "auto", borderTop: "1px solid", borderColor: "#EEF2F1" }}>
+                {isPending && (
+                  <>
+                    <Button
+                      variant="contained"
+                      size="small"
+                      startIcon={<CheckCircleIcon />}
+                      onClick={() => handleStatusChange(order, "comprado")}
+                      sx={{ flex: { xs: 1, sm: "0 0 auto" } }}
+                    >
+                      <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>Marcar como comprado</Box>
+                      <Box component="span" sx={{ display: { sm: "none" } }}>Comprado</Box>
+                    </Button>
+                    <Button
+                      variant="outlined"
+                      size="small"
+                      onClick={() => handleStatusChange(order, "descartado")}
+                      sx={{ flex: { xs: 1, sm: "0 0 auto" } }}
+                    >
+                      Descartar
+                    </Button>
+                    <Tooltip title="Editar">
+                      <IconButton aria-label="Editar solicitud" size="small" onClick={() => handleEdit(order)} sx={{ ml: "auto" }}>
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </>
+                )}
+                <Tooltip title="Eliminar">
+                  <IconButton
+                    aria-label="Eliminar solicitud"
+                    size="small"
+                    color="error"
+                    onClick={() => handleDelete(order.order_id)}
+                    sx={{ ml: isPending ? 0 : "auto" }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              </Box>
+            </Card>
+          );
+        })}
+      </Box>
+
+      {error && (
+        <Typography color="error" mt={2}>
+          {error}
+        </Typography>
+      )}
 
       {confirmDialog}
 

@@ -8,7 +8,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import DriveFileMoveOutlinedIcon from "@mui/icons-material/DriveFileMoveOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
-import { AreaCoverage, InventoryArea } from "@/types";
+import { AREA_TYPE_LABELS, AreaCoverage, InventoryArea } from "@/types";
 import { COVERAGE_STATUS_LABELS } from "@/utils/validationLabels";
 import { AreaMiniMap } from "./AreaMiniMap";
 
@@ -103,7 +103,7 @@ export function AreaMapCard({
             {area.name}
           </Typography>
           <Typography noWrap sx={{ fontSize: 11, color: "text.secondary" }}>
-            {area.type}
+            {AREA_TYPE_LABELS[area.type]}
             {childCount > 0 && ` · ${childCount} sub-área${childCount === 1 ? "" : "s"}`}
           </Typography>
         </Box>

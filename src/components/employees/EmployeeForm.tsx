@@ -38,7 +38,7 @@ export function EmployeeForm({
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
         <DialogTitle>
-          {isEditing ? "Editar Empleado" : "Nuevo Empleado"}
+          {isEditing ? "Editar empleado" : "Nuevo empleado"}
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>

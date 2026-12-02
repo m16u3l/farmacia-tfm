@@ -90,7 +90,8 @@ test.describe('Validación de inventario', () => {
 
     await expect(page.getByText('Validación activa:')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Verificar' }).click();
+    // En móvil el siguiente pendiente se cuenta desde la tarjeta grande ("Contar ahora"); en escritorio, desde la fila.
+    await page.getByRole('button', { name: /^(Verificar|Contar ahora)$/ }).click();
     await page.getByLabel('Cantidad Real Contada').fill(String(mismatchQty));
     await page.getByRole('button', { name: 'Marcar como Verificado' }).click();
 

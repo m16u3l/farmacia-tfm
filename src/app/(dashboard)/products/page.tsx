@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
+  Card,
+  CardActionArea,
   Button,
   IconButton,
   Snackbar,
@@ -13,28 +14,36 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Stack,
   TextField,
+  MenuItem,
   InputAdornment,
   useMediaQuery,
 } from "@mui/material";
 import type { Theme } from "@mui/material/styles";
 import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import StorefrontIcon from "@mui/icons-material/StorefrontOutlined";
+import EditIcon from "@mui/icons-material/EditOutlined";
+import DeleteIcon from "@mui/icons-material/DeleteOutlined";
 import SearchIcon from "@mui/icons-material/Search";
-import { Product, ProductFormData, SaleControl, SALE_CONTROL_LABELS } from "@/types/products";
-// Date utilities removed as they're not used
+import MedicationIcon from "@mui/icons-material/MedicationOutlined";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import Link from "next/link";
+import { Product, ProductFormData, SaleControl, SALE_CONTROLS, SALE_CONTROL_LABELS } from "@/types/products";
+import type { Inventory } from "@/types";
 import { ProductForm } from "@/components/products/ProductForm";
 import { useProducts } from "@/hooks/useProducts";
+import { useConfiguracion } from "@/hooks/useConfiguracion";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
-import { fluidFontSize } from "@/utils/fluidType";
 import { smartSearch } from "@/utils/smartSearch";
+import { formatDate } from "@/utils/dateUtils";
+
+const SALE_CONTROL_COLOR: Record<SaleControl, "default" | "info" | "error"> = {
+  libre: "default",
+  receta: "info",
+  controlado: "error",
+};
 
 export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -205,202 +214,356 @@ export default function ProductsPage() {
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
-  const visibleProducts = smartSearch(products, searchText, (product) => [
-    product.name,
-    product.active_ingredient,
-    product.laboratory,
-    product.barcode,
-    product.concentration,
-    product.category,
-    product.description,
-    product.possible_uses,
-  ]);
+  const [inventory, setInventory] = useState<Inventory[]>([]);
+  const [saleControlFilter, setSaleControlFilter] = useState<SaleControl | "all">("all");
+  const { thresholds } = useConfiguracion();
+  const isDesktop = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
+
+  // Lotes para el stock por producto y el detalle (misma lectura que /inventory).
+  useEffect(() => {
+    fetch("/api/inventory")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setInventory(Array.isArray(data) ? data : []))
+      .catch(() => setInventory([]));
+  }, []);
+
+  const stockByProduct = useMemo(() => {
+    const totals = new Map<number, number>();
+    for (const lot of inventory) {
+      totals.set(lot.product_id, (totals.get(lot.product_id) ?? 0) + lot.quantity_available);
+    }
+    return totals;
+  }, [inventory]);
+
+  const visibleProducts = smartSearch(
+    saleControlFilter === "all" ? products : products.filter((p) => p.sale_control === saleControlFilter),
+    searchText,
+    (product) => [
+      product.name,
+      product.active_ingredient,
+      product.laboratory,
+      product.barcode,
+      product.concentration,
+      product.category,
+      product.description,
+      product.possible_uses,
+    ]
+  );
+
+  const activeCount = products.filter((p) => p.status).length;
+  const productMeta = (p: Product) =>
+    [p.active_ingredient, p.concentration, p.dosage_form, p.laboratory].filter(Boolean).join(" · ");
+
+  const openCreate = () => {
+    resetForm();
+    setOpenDialog(true);
+  };
+
+  const openEdit = (product: Product) => {
+    setSelectedProduct(product);
+    handleEdit(product);
+  };
 
   const columns: GridColDef[] = [
-    { field: "product_id", headerName: "ID", flex: 0.5, minWidth: 50, maxWidth: 70 },
-    { field: "name", headerName: "Nombre", flex: 2, minWidth: 150 },
-    { field: "laboratory", headerName: "Laboratorio", flex: 1.5, minWidth: 120 },
-    { field: "active_ingredient", headerName: "Principio activo", flex: 1.5, minWidth: 130 },
-    { field: "concentration", headerName: "Concentración", flex: 1, minWidth: 100 },
-    { field: "description", headerName: "Descripción", flex: 2.5, minWidth: 180 },
-    { field: "category", headerName: "Categoría", flex: 1.5, minWidth: 120 },
-    { field: "type", headerName: "Tipo", flex: 1, minWidth: 100 },
-    { field: "dosage_form", headerName: "Forma", flex: 1, minWidth: 100 },
-    { field: "unit", headerName: "Unidad", flex: 1, minWidth: 80 },
-    { field: "barcode", headerName: "Código", flex: 1.2, minWidth: 100 },
+    {
+      field: "name",
+      headerName: "Producto",
+      flex: 2.5,
+      minWidth: 220,
+      renderCell: (params: GridRenderCellParams) => (
+        <Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{params.value}</Typography>
+          <Typography noWrap sx={{ fontSize: 12, color: "text.secondary" }}>
+            {productMeta(params.row) || "Sin datos de principio activo"}
+          </Typography>
+        </Box>
+      ),
+    },
     {
       field: "sale_control",
-      headerName: "Control de venta",
-      flex: 1.3,
+      headerName: "Venta",
+      flex: 1,
       minWidth: 130,
       renderCell: (params: GridRenderCellParams) => (
         <Chip
           size="small"
           label={SALE_CONTROL_LABELS[params.value as SaleControl] ?? params.value}
-          color={
-            params.value === "controlado"
-              ? "error"
-              : params.value === "receta"
-              ? "warning"
-              : "default"
-          }
-          variant={params.value === "libre" ? "outlined" : "filled"}
+          color={SALE_CONTROL_COLOR[params.value as SaleControl] ?? "default"}
         />
+      ),
+    },
+    {
+      field: "stock",
+      headerName: "Stock",
+      flex: 0.7,
+      minWidth: 80,
+      align: "right",
+      headerAlign: "right",
+      valueGetter: (_value, row) => stockByProduct.get(row.product_id) ?? 0,
+      renderCell: (params: GridRenderCellParams) => (
+        <Box component="span" sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{params.value} u.</Box>
       ),
     },
     {
       field: "status",
       headerName: "Estado",
-      flex: 1,
-      minWidth: 80,
+      flex: 0.8,
+      minWidth: 90,
       renderCell: (params: GridRenderCellParams) => (
-        <Chip
-          size="small"
-          label={params.value ? "Activo" : "Inactivo"}
-          color={params.value ? "success" : "default"}
-          variant={params.value ? "filled" : "outlined"}
-        />
+        <Chip size="small" label={params.value ? "Activo" : "Inactivo"} color={params.value ? "success" : "default"} />
       ),
     },
     {
       field: "actions",
       headerName: "Acciones",
-      flex: 0.9,
-      minWidth: 150,
+      width: 100,
+      sortable: false,
+      align: "right",
+      headerAlign: "right",
       renderCell: (params: GridRenderCellParams) => (
-        <Box sx={{ display: "flex", gap: 1 }}>
-          <IconButton
-            aria-label="Ver detalle del producto"
-            color="default"
-            size="small"
-            onClick={() => setDetailProduct(params.row)}
-          >
-            <VisibilityIcon />
-          </IconButton>
+        <Box sx={{ display: "flex", justifyContent: "flex-end", width: "100%" }}>
           <IconButton
             aria-label="Editar producto"
-            color="primary"
             size="small"
-            onClick={() => {
-              setSelectedProduct(params.row);
-              handleEdit(params.row);
+            onClick={(e) => {
+              e.stopPropagation();
+              openEdit(params.row);
             }}
           >
-            <EditIcon />
+            <EditIcon fontSize="small" />
           </IconButton>
           <IconButton
             aria-label="Eliminar producto"
             color="error"
             size="small"
-            onClick={() => handleDelete(params.row.product_id)}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleDelete(params.row.product_id);
+            }}
           >
-            <DeleteIcon />
+            <DeleteIcon fontSize="small" />
           </IconButton>
         </Box>
       ),
     },
   ];
 
-  return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Productos"
-          subtitle="Catálogo de medicamentos y artículos de la farmacia"
-          icon={<StorefrontIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={() => {
-                resetForm();
-                setOpenDialog(true);
-              }}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              Nuevo producto
-            </Button>
-          }
-        />
-        <Box sx={{ display: "flex", gap: 1.5, mb: 1, flexWrap: "wrap", alignItems: "center" }}>
-          <TextField
-            size="small"
-            placeholder="Buscar por nombre, principio activo, uso, laboratorio, código…"
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchIcon fontSize="small" />
-                </InputAdornment>
-              ),
-            }}
-            sx={{ flex: "1 1 220px" }}
-          />
-        </Box>
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
-          <DataGrid
-            slots={{
-              noRowsOverlay: () => (
-                <GridEmptyState
-                  message="No hay productos registrados todavía"
-                  actionLabel="Nuevo producto"
-                  onAction={() => { resetForm(); setOpenDialog(true); }}
-                />
-              ),
-            }}
-            rows={visibleProducts}
-            columns={columns}
-            getRowId={(row) => row.product_id}
-            loading={loading}
-            autoHeight
-            pageSizeOptions={[5, 10, 25]}
-            disableRowSelectionOnClick
-            columnVisibilityModel={
-              isMobile
-                ? {
-                    product_id: false,
-                    laboratory: false,
-                    active_ingredient: false,
-                    concentration: false,
-                    description: false,
-                    category: false,
-                    type: false,
-                    dosage_form: false,
-                    unit: false,
-                    barcode: false,
-                    sale_control: false,
-                    status: false,
-                  }
-                : {}
-            }
-            sx={{
-              "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
-              "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
-              "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-              },
-            }}
-          />
-        </Box>
-        {error && (
-          <Typography color="error" mt={2}>
-            {error}
-          </Typography>
+  const detailLots = detailProduct
+    ? inventory
+        .filter((lot) => lot.product_id === detailProduct.product_id && lot.quantity_available > 0)
+        .sort((a, b) => (a.expiry_date ?? "9999").localeCompare(b.expiry_date ?? "9999"))
+    : [];
+
+  const detailField = (label: string, value: React.ReactNode) => (
+    <Box>
+      <Typography component="dt" sx={{ fontSize: 12, color: "text.secondary" }}>{label}</Typography>
+      <Typography component="dd" sx={{ m: 0, mt: 0.25, fontSize: 14, fontWeight: 600 }}>{value}</Typography>
+    </Box>
+  );
+
+  const detailContent = detailProduct && (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+        <Chip size="small" label={detailProduct.status ? "Activo" : "Inactivo"} color={detailProduct.status ? "success" : "default"} />
+        <Chip size="small" label={SALE_CONTROL_LABELS[detailProduct.sale_control ?? "libre"]} color={SALE_CONTROL_COLOR[detailProduct.sale_control ?? "libre"]} />
+      </Box>
+      {detailProduct.barcode && (
+        <Typography sx={{ fontSize: 13, color: "text.secondary", mt: -1 }}>Código {detailProduct.barcode}</Typography>
+      )}
+      <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "12px 16px" }}>
+        {detailField("Principio activo", detailProduct.active_ingredient || "No especificado")}
+        {detailField("Concentración", detailProduct.concentration || "No especificada")}
+        {detailField("Forma", detailProduct.dosage_form || "No especificada")}
+        {detailField("Laboratorio", detailProduct.laboratory || "No especificado")}
+        {detailField("Registro sanitario", detailProduct.health_registry || "No especificado")}
+        {detailField("Unidad", detailProduct.unit || "No especificada")}
+        {detailField(
+          "Alerta de stock bajo",
+          detailProduct.low_stock_threshold != null
+            ? `${detailProduct.low_stock_threshold} u. (propia)`
+            : `${thresholds.low_stock_threshold} u. (global)`
         )}
-      </Paper>
+        {detailField(
+          "Aviso de vencimiento",
+          detailProduct.expiry_alert_days != null
+            ? `${detailProduct.expiry_alert_days} días (propio)`
+            : `${thresholds.expiry_alert_days} días (global)`
+        )}
+      </Box>
+      {(detailProduct.description || detailProduct.possible_uses || detailProduct.additional_info) && (
+        <Box component="dl" sx={{ m: 0, display: "flex", flexDirection: "column", gap: 1.5 }}>
+          {detailProduct.description && detailField("Descripción", <Box component="span" sx={{ fontWeight: 400 }}>{detailProduct.description}</Box>)}
+          {detailProduct.possible_uses && detailField("Posibles usos", <Box component="span" sx={{ fontWeight: 400 }}>{detailProduct.possible_uses}</Box>)}
+          {detailProduct.additional_info && detailField("Información adicional", <Box component="span" sx={{ fontWeight: 400 }}>{detailProduct.additional_info}</Box>)}
+        </Box>
+      )}
+      <Box sx={{ borderTop: "1px solid", borderColor: "#EEF2F1", pt: 1.5, display: "flex", flexDirection: "column", gap: 1.25 }}>
+        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+          <Typography variant="h6" component="h3" sx={{ fontSize: 16 }}>Lotes</Typography>
+          <Typography sx={{ fontSize: 13, color: "text.secondary" }}>
+            Total <Box component="strong" sx={{ color: "text.primary" }}>{stockByProduct.get(detailProduct.product_id) ?? 0} u.</Box>
+          </Typography>
+        </Box>
+        {detailLots.length === 0 && (
+          <Typography variant="body2" color="text.secondary">Sin lotes con stock.</Typography>
+        )}
+        {detailLots.map((lot) => (
+          <Box key={lot.inventory_id} sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{lot.batch_number || "Sin lote"}</Typography>
+              <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                {lot.area_full_path || lot.area_name || "Sin ubicación"} · vence {lot.expiry_date ? formatDate(lot.expiry_date) : "—"}
+              </Typography>
+            </Box>
+            <Typography sx={{ fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{lot.quantity_available}</Typography>
+          </Box>
+        ))}
+        <Typography component={Link} href="/inventory" sx={{ fontSize: 13, fontWeight: 600, color: "primary.main" }}>
+          Ver en inventario
+        </Typography>
+      </Box>
+    </Box>
+  );
+
+  return (
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Productos"
+        subtitle={loading ? undefined : `${activeCount} activos · ${products.length - activeCount} inactivos`}
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Nuevo producto
+          </Button>
+        }
+      />
+
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2.5, alignItems: "flex-start" }}>
+        <Card component="section" aria-label="Lista de productos" sx={{ flex: "999 1 520px", minWidth: 0, bgcolor: { xs: "transparent", md: "background.paper" }, border: { xs: "none", md: "1px solid #E1E8E6" } }}>
+          <Box sx={{ p: { xs: 0, md: 2 }, mb: { xs: 1.5, md: 0 }, display: "flex", gap: 1.25, flexWrap: "wrap", borderBottom: { xs: "none", md: "1px solid #E1E8E6" } }}>
+            <TextField
+              size="small"
+              placeholder="Nombre, código de barras o principio activo"
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+              inputProps={{ "aria-label": "Buscar producto" }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" />
+                  </InputAdornment>
+                ),
+              }}
+              sx={{ flex: "1 1 240px" }}
+            />
+            <TextField
+              select
+              size="small"
+              label="Venta"
+              value={saleControlFilter}
+              onChange={(e) => setSaleControlFilter(e.target.value as SaleControl | "all")}
+              sx={{ flex: { xs: "1 1 100%", sm: "0 1 200px" } }}
+            >
+              <MenuItem value="all">Cualquiera</MenuItem>
+              {SALE_CONTROLS.map((control) => (
+                <MenuItem key={control} value={control}>
+                  {SALE_CONTROL_LABELS[control]}
+                </MenuItem>
+              ))}
+            </TextField>
+          </Box>
+
+          {isDesktop ? (
+            <DataGrid
+              slots={{
+                noRowsOverlay: () => (
+                  <GridEmptyState
+                    message="No hay productos registrados todavía"
+                    actionLabel="Nuevo producto"
+                    onAction={openCreate}
+                  />
+                ),
+              }}
+              rows={visibleProducts}
+              columns={columns}
+              getRowId={(row) => row.product_id}
+              loading={loading}
+              autoHeight
+              getRowHeight={() => "auto"}
+              initialState={{ pagination: { paginationModel: { pageSize: 25 } } }}
+              pageSizeOptions={[10, 25, 50]}
+              disableRowSelectionOnClick
+              onRowClick={(params) => setDetailProduct(params.row)}
+              getRowClassName={(params) => (params.row.product_id === detailProduct?.product_id ? "row-selected" : "")}
+              sx={{
+                "& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within": { outline: "none" },
+                "& .MuiDataGrid-cell": { py: 1.25, display: "flex", alignItems: "center" },
+                "& .MuiDataGrid-row": { cursor: "pointer" },
+                "& .row-selected": { bgcolor: "#F0F7F4" },
+                "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
+                "--DataGrid-overlayHeight": "220px",
+              }}
+            />
+          ) : (
+            <Card>
+              {!loading && visibleProducts.length === 0 && (
+                <GridEmptyState message="No hay productos que coincidan" actionLabel="Nuevo producto" onAction={openCreate} />
+              )}
+              {visibleProducts.slice(0, 50).map((product) => (
+                <CardActionArea
+                  key={product.product_id}
+                  onClick={() => setDetailProduct(product)}
+                  sx={{ minHeight: 64, px: 1.75, py: 1.25, display: "flex", alignItems: "center", gap: 1.5, borderBottom: "1px solid", borderColor: "#EEF2F1" }}
+                >
+                  <Box sx={{ width: 38, height: 38, borderRadius: "10px", bgcolor: "#E3F1EC", color: "primary.main", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                    <MedicationIcon fontSize="small" />
+                  </Box>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography sx={{ fontSize: 15, fontWeight: 600 }}>{product.name}</Typography>
+                    <Typography noWrap sx={{ fontSize: 12, color: "text.secondary" }}>
+                      {[productMeta(product), SALE_CONTROL_LABELS[product.sale_control ?? "libre"]].filter(Boolean).join(" · ")}
+                    </Typography>
+                  </Box>
+                  <Typography sx={{ fontSize: 13, fontWeight: 600, color: "text.secondary", whiteSpace: "nowrap" }}>
+                    {stockByProduct.get(product.product_id) ?? 0} u.
+                  </Typography>
+                  <ChevronRightIcon sx={{ color: "#9DB3AD" }} />
+                </CardActionArea>
+              ))}
+              {visibleProducts.length > 50 && (
+                <Typography variant="body2" color="text.secondary" sx={{ p: 2, textAlign: "center" }}>
+                  Mostrando 50 de {visibleProducts.length}. Usa el buscador para encontrar el resto.
+                </Typography>
+              )}
+            </Card>
+          )}
+        </Card>
+
+        {isDesktop && (
+          <Card component="aside" aria-label="Detalle del producto" sx={{ flex: "1 1 340px", minWidth: 0, p: 2.5, position: "sticky", top: 24 }}>
+            {detailProduct ? (
+              <>
+                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 1, mb: 1.5 }}>
+                  <Typography variant="h5" component="h2">{detailProduct.name}</Typography>
+                  <IconButton aria-label="Editar producto" onClick={() => openEdit(detailProduct)} sx={{ border: "1px solid #C9D6D2" }}>
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Box>
+                {detailContent}
+              </>
+            ) : (
+              <Typography variant="body2" color="text.secondary" sx={{ py: 4, textAlign: "center" }}>
+                Elige un producto de la lista para ver su detalle y sus lotes.
+              </Typography>
+            )}
+          </Card>
+        )}
+      </Box>
+
+      {error && (
+        <Typography color="error" mt={2}>
+          {error}
+        </Typography>
+      )}
 
       {confirmDialog}
 
@@ -413,96 +576,26 @@ export default function ProductsPage() {
         onChange={handleFormChange}
       />
 
+      {/* Móvil y tablet: el detalle se abre a pantalla completa */}
       <Dialog
-        fullScreen={isMobile}
-        open={detailProduct !== null}
+        fullScreen
+        open={!isDesktop && detailProduct !== null}
         onClose={() => setDetailProduct(null)}
-        maxWidth="sm"
-        fullWidth
       >
         <DialogTitle>{detailProduct?.name}</DialogTitle>
-        <DialogContent>
-          <Stack spacing={2} sx={{ mt: 1 }}>
-            <Box sx={{ display: "flex", flexWrap: "wrap", gap: 3 }}>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Laboratorio
-                </Typography>
-                <Typography variant="body2">
-                  {detailProduct?.laboratory || "No especificado"}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Principio activo
-                </Typography>
-                <Typography variant="body2">
-                  {detailProduct?.active_ingredient || "No especificado"}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Concentración
-                </Typography>
-                <Typography variant="body2">
-                  {detailProduct?.concentration || "No especificada"}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Registro sanitario
-                </Typography>
-                <Typography variant="body2">
-                  {detailProduct?.health_registry || "No especificado"}
-                </Typography>
-              </Box>
-              <Box>
-                <Typography variant="subtitle2" color="text.secondary">
-                  Control de venta
-                </Typography>
-                <Chip
-                  size="small"
-                  label={SALE_CONTROL_LABELS[detailProduct?.sale_control ?? "libre"]}
-                  color={
-                    detailProduct?.sale_control === "controlado"
-                      ? "error"
-                      : detailProduct?.sale_control === "receta"
-                      ? "warning"
-                      : "default"
-                  }
-                  variant={detailProduct?.sale_control === "libre" || !detailProduct?.sale_control ? "outlined" : "filled"}
-                  sx={{ mt: 0.5 }}
-                />
-              </Box>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2" color="text.secondary">
-                Descripción
-              </Typography>
-              <Typography variant="body2">
-                {detailProduct?.description || "Sin descripción"}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2" color="text.secondary">
-                Posibles usos
-              </Typography>
-              <Typography variant="body2">
-                {detailProduct?.possible_uses || "Sin información"}
-              </Typography>
-            </Box>
-            <Box>
-              <Typography variant="subtitle2" color="text.secondary">
-                Información adicional
-              </Typography>
-              <Typography variant="body2">
-                {detailProduct?.additional_info || "Sin información"}
-              </Typography>
-            </Box>
-          </Stack>
-        </DialogContent>
-        <DialogActions>
+        <DialogContent>{detailContent}</DialogContent>
+        <DialogActions sx={{ px: 2, pb: 2 }}>
           <Button onClick={() => setDetailProduct(null)}>Cerrar</Button>
+          <Button
+            variant="contained"
+            startIcon={<EditIcon />}
+            onClick={() => {
+              if (detailProduct) openEdit(detailProduct);
+              setDetailProduct(null);
+            }}
+          >
+            Editar
+          </Button>
         </DialogActions>
       </Dialog>
 
@@ -511,6 +604,7 @@ export default function ProductsPage() {
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={snackbar.severity}

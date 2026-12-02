@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
+  Card,
   Button,
   IconButton,
   Snackbar,
@@ -15,7 +15,6 @@ import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import LocalShippingIcon from "@mui/icons-material/LocalShippingOutlined";
 import { Supplier, SupplierFormData } from "@/types";
 import { SupplierForm } from "@/components/suppliers/SupplierForm";
 import { useSuppliers } from "@/hooks/useSuppliers";
@@ -23,7 +22,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
-import { fluidFontSize } from "@/utils/fluidType";
+import { MobileRecordList } from "@/components/common/MobileRecordList";
 
 export default function SuppliersPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
@@ -192,40 +191,50 @@ export default function SuppliersPage() {
     },
   ];
 
+  const openCreate = () => {
+    resetForm();
+    setOpenDialog(true);
+  };
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Proveedores"
-          subtitle="Empresas y contactos que abastecen a la farmacia"
-          icon={<LocalShippingIcon />}
-          action={
-            isAdmin ? (
-              <Button
-                variant="contained"
-                startIcon={<AddIcon />}
-                onClick={() => {
-                  resetForm();
-                  setOpenDialog(true);
-                }}
-                sx={{
-                  fontSize: fluidFontSize(0.75, 0.875),
-                  width: { xs: "100%", sm: "auto" },
-                }}
-              >
-                Nuevo proveedor
-              </Button>
-            ) : undefined
-          }
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Proveedores"
+        subtitle={loading ? "Empresas y contactos que abastecen a la farmacia" : `${suppliers.length} proveedores`}
+        action={
+          isAdmin ? (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+              Nuevo proveedor
+            </Button>
+          ) : undefined
+        }
+      />
+      {isMobile ? (
+        <MobileRecordList
+          label="Proveedores"
+          loading={loading}
+          editLabel="Editar proveedor"
+          deleteLabel="Eliminar proveedor"
+          emptyMessage="No hay proveedores registrados todavía"
+          emptyActionLabel={isAdmin ? "Nuevo proveedor" : undefined}
+          onEmptyAction={isAdmin ? openCreate : undefined}
+          items={suppliers.map((s) => ({
+            id: s.supplier_id,
+            primary: s.name,
+            secondary: [s.contact_name, s.phone].filter(Boolean).join(" · ") || s.email,
+            onEdit: isAdmin ? () => handleEdit(s) : undefined,
+            onDelete: isAdmin ? () => handleDelete(s.supplier_id) : undefined,
+          }))}
         />
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
+      ) : (
+        <Card sx={{ overflowX: "auto" }}>
           <DataGrid
             slots={{
               noRowsOverlay: () => (
                 <GridEmptyState
                   message="No hay proveedores registrados todavía"
                   actionLabel={isAdmin ? "Nuevo proveedor" : undefined}
-                  onAction={isAdmin ? () => { resetForm(); setOpenDialog(true); } : undefined}
+                  onAction={isAdmin ? openCreate : undefined}
                 />
               ),
             }}
@@ -234,38 +243,22 @@ export default function SuppliersPage() {
             getRowId={(row) => row.supplier_id}
             loading={loading}
             autoHeight
-            pageSizeOptions={[5, 10, 25]}
+            pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
-            columnVisibilityModel={{
-              ...(isMobile
-                ? { supplier_id: false, contact_name: false, email: false, address: false }
-                : {}),
-              ...(isAdmin ? {} : { actions: false }),
-            }}
+            columnVisibilityModel={{ supplier_id: false, ...(isAdmin ? {} : { actions: false }) }}
             sx={{
               "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
               "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
               "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-              },
             }}
           />
-        </Box>
-        {error && (
-          <Typography color="error" mt={2}>
-            {error}
-          </Typography>
-        )}
-      </Paper>
+        </Card>
+      )}
+      {error && (
+        <Typography color="error" mt={2}>
+          {error}
+        </Typography>
+      )}
 
       {confirmDialog}
 
@@ -283,6 +276,7 @@ export default function SuppliersPage() {
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={snackbar.severity}

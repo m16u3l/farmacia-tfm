@@ -38,7 +38,7 @@ export function SupplierForm({
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
         <DialogTitle>
-          {isEditing ? "Editar Proveedor" : "Nuevo Proveedor"}
+          {isEditing ? "Editar proveedor" : "Nuevo proveedor"}
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>

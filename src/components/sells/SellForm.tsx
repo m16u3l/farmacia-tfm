@@ -1,4 +1,5 @@
 import { formatDate } from "@/utils/dateUtils";
+import { formatMoney } from "@/utils/money";
 import {
   Dialog,
   DialogTitle,
@@ -12,8 +13,9 @@ import {
   Autocomplete,
   createFilterOptions,
   Alert,
+  Card,
   Chip,
-  Paper,
+  InputAdornment,
   ToggleButton,
   ToggleButtonGroup,
   useMediaQuery,
@@ -25,6 +27,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
 import RemoveIcon from "@mui/icons-material/Remove";
 import CloseIcon from "@mui/icons-material/Close";
+import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
+import { MOBILE_TAB_BAR_HEIGHT } from "@/components/layout/MobileTabBar";
 import { useState, useEffect, useMemo } from "react";
 
 // Normaliza para comparar nombres sin distinguir may/min ni acentos
@@ -58,9 +62,6 @@ const getStockColor = (qty: number): "error" | "warning" | "success" => {
   return "success";
 };
 
-// Los montos pueden llegar como string desde el API (numeric de Postgres).
-const formatMoney = (value: number | string) => `$${(Number(value) || 0).toFixed(2)}`;
-
 const filterInventoryOptions = createFilterOptions<Inventory>({
   stringify: (option) =>
     [option.product_name, option.product_barcode, option.product_active_ingredient, option.product_laboratory]
@@ -75,6 +76,8 @@ interface SellFormProps {
   onClose: () => void;
   onSubmit: (data: SellFormData) => void | Promise<void>;
   onChange: (field: keyof SellFormData, value: unknown) => void;
+  // true: punto de venta en la página (pestaña "Nueva venta"); false: diálogo (editar venta).
+  inline?: boolean;
 }
 
 export function SellForm({
@@ -84,6 +87,7 @@ export function SellForm({
   onClose,
   onSubmit,
   onChange,
+  inline = false,
 }: SellFormProps) {
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
@@ -275,6 +279,392 @@ export function SellForm({
 
   const PAYMENT_METHODS: PaymentMethod[] = ["efectivo", "qr_transferencia"];
 
+  const searchSection = (
+    <>
+      <Box
+        sx={{
+          display: "flex",
+          gap: 1,
+          alignItems: "flex-start",
+          flexDirection: { xs: "column", sm: "row" },
+        }}
+      >
+        <Autocomplete
+          options={sortedInventory}
+          filterOptions={filterInventoryOptions}
+          getOptionLabel={(option) =>
+            [option.product_name || "Producto", option.product_laboratory, option.product_concentration]
+              .filter(Boolean)
+              .join(" - ")
+          }
+          getOptionKey={(option) => option.inventory_id}
+          getOptionDisabled={(option) => option.quantity_available <= 0}
+          renderOption={(props, option) => {
+            const outOfStock = option.quantity_available <= 0;
+            return (
+              <Box component="li" {...props} key={option.inventory_id}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%" }}>
+                  <Box sx={{ flex: 1 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{option.product_name || "Producto"}</Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                      {[option.product_laboratory, option.product_active_ingredient, option.product_concentration]
+                        .filter(Boolean)
+                        .join(" · ") || "Sin datos de laboratorio/principio activo"}
+                      {option.expiry_date && ` — Vence: ${formatDate(option.expiry_date)}`}
+                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
+                      <Typography
+                        variant="caption"
+                        sx={{
+                          fontWeight: 600,
+                          color: (theme) => theme.palette[getStockColor(option.quantity_available)].main,
+                        }}
+                      >
+                        {outOfStock ? "Sin stock" : `Stock: ${option.quantity_available}`}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        · {getAreaLocation(option)}
+                      </Typography>
+                    </Box>
+                  </Box>
+                  {isFefoRecommended(option) && (
+                    <Chip size="small" label="Vence primero" color="success" />
+                  )}
+                  {option.product_sale_control && option.product_sale_control !== "libre" && (
+                    <Chip
+                      size="small"
+                      label={SALE_CONTROL_LABELS[option.product_sale_control]}
+                      color={option.product_sale_control === "controlado" ? "error" : "info"}
+                    />
+                  )}
+                </Box>
+              </Box>
+            );
+          }}
+          value={selectedInventory}
+          onChange={(_, newValue) => {
+            setSelectedInventory(newValue);
+            setStockMsg(null);
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Producto (nombre, código de barras o principio activo)"
+              size={inline ? "medium" : "small"}
+              autoFocus={inline}
+              InputProps={{
+                ...params.InputProps,
+                startAdornment: inline ? (
+                  <InputAdornment position="start">
+                    <QrCodeScannerIcon color="primary" />
+                  </InputAdornment>
+                ) : (
+                  params.InputProps.startAdornment
+                ),
+              }}
+            />
+          )}
+          sx={{ flex: 1, width: "100%" }}
+        />
+        <Button
+          variant="contained"
+          startIcon={<AddIcon />}
+          onClick={addItem}
+          disabled={!selectedInventory}
+          sx={{ width: { xs: "100%", sm: "auto" }, flexShrink: 0, minHeight: inline ? 56 : undefined }}
+        >
+          Agregar
+        </Button>
+      </Box>
+
+      {stockMsg && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {stockMsg}
+        </Alert>
+      )}
+
+      {selectedInventory && (
+        <Box sx={{ mt: 1, p: 1.5, borderRadius: 2, bgcolor: "background.paper", border: "1px solid", borderColor: "divider" }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
+            {selectedInventory.product_name || "Producto"}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+            {[
+              selectedInventory.product_laboratory && `Laboratorio: ${selectedInventory.product_laboratory}`,
+              selectedInventory.product_active_ingredient &&
+                `Principio activo: ${selectedInventory.product_active_ingredient}`,
+              selectedInventory.product_concentration &&
+                `Concentración: ${selectedInventory.product_concentration}`,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Laboratorio N/A"}
+          </Typography>
+          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mt: 0.5 }}>
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 600,
+                color: (theme) => theme.palette[getStockColor(selectedInventory.quantity_available)].main,
+              }}
+            >
+              {selectedInventory.quantity_available <= 0
+                ? "Sin stock disponible"
+                : `Stock disponible: ${selectedInventory.quantity_available}`}
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              Ubicación: {getAreaLocation(selectedInventory)}
+            </Typography>
+          </Box>
+        </Box>
+      )}
+
+      {earlierLotForSelected && (
+        <Alert severity="info" sx={{ mt: 1 }}>
+          Sugerencia FEFO: hay otro lote de este producto que vence antes (
+          {formatDate(earlierLotForSelected.expiry_date as string)}). Considere venderlo
+          primero para evitar que caduque en el estante.
+        </Alert>
+      )}
+
+      {selectedInventory?.product_sale_control && selectedInventory.product_sale_control !== "libre" && (
+        <Alert severity={selectedInventory.product_sale_control === "controlado" ? "error" : "warning"} sx={{ mt: 1 }}>
+          {selectedInventory.product_sale_control === "controlado"
+            ? "Producto de control especial — verifique receta y registre según protocolo antes de vender."
+            : "Producto que requiere receta médica — verifique la receta antes de vender."}
+        </Alert>
+      )}
+
+      {similarNameWarnings.length > 0 && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          Cuidado: existen productos con nombre parecido que podrían confundirse —{" "}
+          {similarNameWarnings
+            .map((item) =>
+              [item.product_name, item.product_laboratory, item.product_concentration]
+                .filter(Boolean)
+                .join(" ")
+            )
+            .join(", ")}
+          . Verifique que seleccionó el producto correcto antes de agregarlo.
+        </Alert>
+      )}
+    </>
+  );
+
+  const cartSection = (
+    <>
+      {items.length === 0 && (
+        <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
+          Busca un producto para agregarlo a la venta.
+        </Typography>
+      )}
+
+      {items.map((item, index) => {
+        const maxQuantity = item.inventory?.quantity_available;
+        return (
+          <Box
+            key={`${item.inventory_id}-${index}`}
+            sx={{ py: 1.5, borderBottom: "1px solid", borderColor: "#EEF2F1" }}
+          >
+            <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {item.inventory?.product_name || `ID: ${item.inventory_id}`}
+                </Typography>
+                {(item.inventory?.product_laboratory ||
+                  item.inventory?.product_active_ingredient ||
+                  item.inventory?.product_concentration) && (
+                  <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                    {[
+                      item.inventory?.product_laboratory,
+                      item.inventory?.product_active_ingredient,
+                      item.inventory?.product_concentration,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Typography>
+                )}
+                {item.inventory?.product_sale_control && item.inventory.product_sale_control !== "libre" && (
+                  <Chip
+                    size="small"
+                    label={SALE_CONTROL_LABELS[item.inventory.product_sale_control]}
+                    color={item.inventory.product_sale_control === "controlado" ? "error" : "info"}
+                    sx={{ mt: 0.5 }}
+                  />
+                )}
+              </Box>
+              <IconButton
+                aria-label="Quitar producto"
+                color="error"
+                size="small"
+                onClick={() => removeItem(index)}
+              >
+                <DeleteIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, flexWrap: "wrap" }}>
+              <Box sx={{ display: "flex", alignItems: "center", border: "1px solid #C9D6D2", borderRadius: "10px" }}>
+                <IconButton
+                  aria-label="Disminuir cantidad"
+                  size="small"
+                  onClick={() => updateItem(index, { quantity: item.quantity - 1 })}
+                  disabled={item.quantity <= 1}
+                >
+                  <RemoveIcon fontSize="small" />
+                </IconButton>
+                <Typography sx={{ minWidth: 28, textAlign: "center", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                  {item.quantity}
+                </Typography>
+                <IconButton
+                  aria-label="Aumentar cantidad"
+                  size="small"
+                  onClick={() => updateItem(index, { quantity: item.quantity + 1 })}
+                  disabled={maxQuantity !== undefined && item.quantity >= maxQuantity}
+                >
+                  <AddIcon fontSize="small" />
+                </IconButton>
+              </Box>
+              <TextField
+                label="Precio unit."
+                type="number"
+                size="small"
+                value={item.unit_price}
+                onChange={(e) =>
+                  updateItem(index, { unit_price: parseFloat(e.target.value) || 0 })
+                }
+                inputProps={{ step: "0.01", min: "0" }}
+                sx={{ width: 110 }}
+              />
+              <Typography sx={{ ml: "auto", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                {formatMoney(item.subtotal)}
+              </Typography>
+            </Box>
+          </Box>
+        );
+      })}
+    </>
+  );
+
+  const unitCount = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+
+  const paymentSection = (
+    <>
+      <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+        <Typography variant="body2" color="text.secondary">
+          Total{unitCount > 0 ? ` · ${unitCount} ${unitCount === 1 ? "unidad" : "unidades"}` : ""}
+        </Typography>
+        <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: { xs: 28, md: 32 }, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+          {formatMoney(total)}
+        </Typography>
+      </Box>
+
+      <ToggleButtonGroup
+        exclusive
+        fullWidth
+        color="primary"
+        aria-label="Método de pago"
+        value={formData.payment_method}
+        onChange={(_, value) => value && onChange("payment_method", value as PaymentMethod)}
+        sx={{ gap: 1, "& .MuiToggleButtonGroup-grouped": { border: "1px solid #C9D6D2 !important", borderRadius: "10px !important", minHeight: 44, textTransform: "none", fontWeight: 600 }, "& .Mui-selected": { borderColor: "primary.main !important", bgcolor: "#E3F1EC" } }}
+      >
+        {PAYMENT_METHODS.map((method) => (
+          <ToggleButton key={method} value={method}>
+            {PAYMENT_METHOD_LABELS[method]}
+          </ToggleButton>
+        ))}
+      </ToggleButtonGroup>
+
+      {formData.payment_method === "efectivo" && total > 0 && (
+        <Box sx={{ display: "flex", gap: 1.5, alignItems: "center" }}>
+          <TextField
+            label="Monto recibido"
+            type="number"
+            size="small"
+            value={received}
+            onChange={(e) => setReceived(e.target.value)}
+            inputProps={{ step: "0.01", min: "0", inputMode: "decimal" }}
+            sx={{ maxWidth: 170 }}
+          />
+          <Box sx={{ ml: "auto", textAlign: "right" }}>
+            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+              Cambio
+            </Typography>
+            <Typography
+              sx={{
+                fontWeight: 800,
+                fontSize: 18,
+                fontVariantNumeric: "tabular-nums",
+                color: change !== null && change < 0 ? "error.main" : "primary.main",
+              }}
+            >
+              {change === null
+                ? "—"
+                : change < 0
+                  ? `Faltan ${formatMoney(-change)}`
+                  : formatMoney(change)}
+            </Typography>
+          </Box>
+        </Box>
+      )}
+    </>
+  );
+
+  const submitLabel = submitting
+    ? "Guardando…"
+    : isEditing
+      ? "Guardar cambios"
+      : `Cobrar ${formatMoney(total)}`;
+
+  if (inline) {
+    return (
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2.5, alignItems: "flex-start" }}>
+        <Box component="section" aria-label="Buscar productos" sx={{ flex: "999 1 420px", minWidth: 0 }}>
+          {searchSection}
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            Escanea el código o escribe el nombre. Si hay varios lotes, el que vence antes aparece marcado como «Vence primero».
+          </Typography>
+        </Box>
+
+        <Card component="aside" aria-label="Venta actual" sx={{ flex: "1 1 360px", minWidth: 0, p: { xs: 2, md: 2.5 }, display: "flex", flexDirection: "column", gap: 1.5 }}>
+          <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <Typography variant="h6" component="h2">
+              Venta actual
+            </Typography>
+            {items.length > 0 && (
+              <Button color="error" size="small" onClick={() => onChange("items", [])} sx={{ minHeight: 36 }}>
+                Vaciar
+              </Button>
+            )}
+          </Box>
+          <Box>{cartSection}</Box>
+          {/* En móvil el cobro queda fijo sobre la barra de pestañas. */}
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 1.5,
+              position: { xs: "sticky", md: "static" },
+              bottom: { xs: `calc(${MOBILE_TAB_BAR_HEIGHT + 8}px + env(safe-area-inset-bottom))` },
+              bgcolor: "background.paper",
+              zIndex: 1,
+              pt: 1,
+            }}
+          >
+            {paymentSection}
+            <Button
+              variant="contained"
+              size="large"
+              onClick={handleSubmit}
+              disabled={!items.length || submitting}
+              sx={{ minHeight: 54, fontSize: 16, fontWeight: 700 }}
+            >
+              {submitLabel}
+            </Button>
+          </Box>
+        </Card>
+      </Box>
+    );
+  }
+
   return (
     <Dialog open={open} onClose={handleDialogClose} maxWidth="md" fullWidth fullScreen={fullScreen}>
       <DialogTitle
@@ -286,305 +676,15 @@ export function SellForm({
         </IconButton>
       </DialogTitle>
       <DialogContent dividers>
-        <Box
-          sx={{
-            display: "flex",
-            gap: 1,
-            alignItems: "flex-start",
-            flexDirection: { xs: "column", sm: "row" },
-          }}
-        >
-          <Autocomplete
-            options={sortedInventory}
-            filterOptions={filterInventoryOptions}
-            getOptionLabel={(option) =>
-              [option.product_name || "Producto", option.product_laboratory, option.product_concentration]
-                .filter(Boolean)
-                .join(" - ")
-            }
-            getOptionKey={(option) => option.inventory_id}
-            getOptionDisabled={(option) => option.quantity_available <= 0}
-            renderOption={(props, option) => {
-              const outOfStock = option.quantity_available <= 0;
-              return (
-                <Box component="li" {...props} key={option.inventory_id}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: "100%" }}>
-                    <Box sx={{ flex: 1 }}>
-                      <Typography variant="body2">{option.product_name || "Producto"}</Typography>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                        {[option.product_laboratory, option.product_active_ingredient, option.product_concentration]
-                          .filter(Boolean)
-                          .join(" · ") || "Sin datos de laboratorio/principio activo"}
-                        {option.expiry_date && ` — Vence: ${formatDate(option.expiry_date)}`}
-                      </Typography>
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.25 }}>
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            fontWeight: 600,
-                            color: (theme) => theme.palette[getStockColor(option.quantity_available)].main,
-                          }}
-                        >
-                          {outOfStock ? "Sin stock" : `Stock: ${option.quantity_available}`}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          · {getAreaLocation(option)}
-                        </Typography>
-                      </Box>
-                    </Box>
-                    {isFefoRecommended(option) && (
-                      <Chip size="small" label="Vence primero" color="success" variant="outlined" />
-                    )}
-                    {option.product_sale_control && option.product_sale_control !== "libre" && (
-                      <Chip
-                        size="small"
-                        label={SALE_CONTROL_LABELS[option.product_sale_control]}
-                        color={option.product_sale_control === "controlado" ? "error" : "warning"}
-                      />
-                    )}
-                  </Box>
-                </Box>
-              );
-            }}
-            value={selectedInventory}
-            onChange={(_, newValue) => {
-              setSelectedInventory(newValue);
-              setStockMsg(null);
-            }}
-            renderInput={(params) => (
-              <TextField {...params} label="Producto (nombre, código de barras o principio activo)" size="small" />
-            )}
-            sx={{ flex: 1, width: "100%" }}
-          />
-          <Button
-            variant="contained"
-            startIcon={<AddIcon />}
-            onClick={addItem}
-            disabled={!selectedInventory}
-            sx={{ width: { xs: "100%", sm: "auto" }, flexShrink: 0 }}
-          >
-            Agregar
-          </Button>
-        </Box>
-
-        {stockMsg && (
-          <Alert severity="warning" sx={{ mt: 1 }}>
-            {stockMsg}
-          </Alert>
-        )}
-
-        {selectedInventory && (
-          <Box sx={{ mt: 1, p: 1.5, borderRadius: 1, bgcolor: "action.hover" }}>
-            <Typography variant="body2" sx={{ fontWeight: 600 }}>
-              {selectedInventory.product_name || "Producto"}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-              {[
-                selectedInventory.product_laboratory && `Laboratorio: ${selectedInventory.product_laboratory}`,
-                selectedInventory.product_active_ingredient &&
-                  `Principio activo: ${selectedInventory.product_active_ingredient}`,
-                selectedInventory.product_concentration &&
-                  `Concentración: ${selectedInventory.product_concentration}`,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "Laboratorio N/A"}
-            </Typography>
-            <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mt: 0.5 }}>
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 600,
-                  color: (theme) => theme.palette[getStockColor(selectedInventory.quantity_available)].main,
-                }}
-              >
-                {selectedInventory.quantity_available <= 0
-                  ? "Sin stock disponible"
-                  : `Stock disponible: ${selectedInventory.quantity_available}`}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                Ubicación: {getAreaLocation(selectedInventory)}
-              </Typography>
-            </Box>
-          </Box>
-        )}
-
-        {earlierLotForSelected && (
-          <Alert severity="info" sx={{ mt: 1 }}>
-            Sugerencia FEFO: hay otro lote de este producto que vence antes (
-            {formatDate(earlierLotForSelected.expiry_date as string)}). Considere venderlo
-            primero para evitar que caduque en el estante.
-          </Alert>
-        )}
-
-        {selectedInventory?.product_sale_control && selectedInventory.product_sale_control !== "libre" && (
-          <Alert severity={selectedInventory.product_sale_control === "controlado" ? "error" : "warning"} sx={{ mt: 1 }}>
-            {selectedInventory.product_sale_control === "controlado"
-              ? "Producto de control especial — verifique receta y registre según protocolo antes de vender."
-              : "Producto que requiere receta médica — verifique la receta antes de vender."}
-          </Alert>
-        )}
-
-        {similarNameWarnings.length > 0 && (
-          <Alert severity="warning" sx={{ mt: 1 }}>
-            Cuidado: existen productos con nombre parecido que podrían confundirse —{" "}
-            {similarNameWarnings
-              .map((item) =>
-                [item.product_name, item.product_laboratory, item.product_concentration]
-                  .filter(Boolean)
-                  .join(" ")
-              )
-              .join(", ")}
-            . Verifique que seleccionó el producto correcto antes de agregarlo.
-          </Alert>
-        )}
-
-        <Typography variant="h6" sx={{ mt: 2.5, mb: 1 }}>
+        {searchSection}
+        <Typography variant="h6" sx={{ mt: 2.5, mb: 0.5 }}>
           Productos {items.length > 0 && `(${items.length})`}
         </Typography>
-
-        {items.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
-            Busca un producto arriba para agregarlo a la venta.
-          </Typography>
-        )}
-
-        {items.map((item, index) => {
-          const maxQuantity = item.inventory?.quantity_available;
-          return (
-            <Paper key={`${item.inventory_id}-${index}`} variant="outlined" sx={{ p: 1.5, mb: 1 }}>
-              <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {item.inventory?.product_name || `ID: ${item.inventory_id}`}
-                  </Typography>
-                  {(item.inventory?.product_laboratory ||
-                    item.inventory?.product_active_ingredient ||
-                    item.inventory?.product_concentration) && (
-                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                      {[
-                        item.inventory?.product_laboratory,
-                        item.inventory?.product_active_ingredient,
-                        item.inventory?.product_concentration,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Typography>
-                  )}
-                  {item.inventory?.product_sale_control && item.inventory.product_sale_control !== "libre" && (
-                    <Chip
-                      size="small"
-                      label={SALE_CONTROL_LABELS[item.inventory.product_sale_control]}
-                      color={item.inventory.product_sale_control === "controlado" ? "error" : "warning"}
-                      sx={{ mt: 0.5 }}
-                    />
-                  )}
-                </Box>
-                <IconButton
-                  aria-label="Quitar producto"
-                  color="error"
-                  size="small"
-                  onClick={() => removeItem(index)}
-                >
-                  <DeleteIcon fontSize="small" />
-                </IconButton>
-              </Box>
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, flexWrap: "wrap" }}>
-                <Box sx={{ display: "flex", alignItems: "center" }}>
-                  <IconButton
-                    aria-label="Disminuir cantidad"
-                    size="small"
-                    onClick={() => updateItem(index, { quantity: item.quantity - 1 })}
-                    disabled={item.quantity <= 1}
-                  >
-                    <RemoveIcon fontSize="small" />
-                  </IconButton>
-                  <Typography sx={{ minWidth: 32, textAlign: "center", fontWeight: 600 }}>
-                    {item.quantity}
-                  </Typography>
-                  <IconButton
-                    aria-label="Aumentar cantidad"
-                    size="small"
-                    onClick={() => updateItem(index, { quantity: item.quantity + 1 })}
-                    disabled={maxQuantity !== undefined && item.quantity >= maxQuantity}
-                  >
-                    <AddIcon fontSize="small" />
-                  </IconButton>
-                </Box>
-                <TextField
-                  label="Precio unit."
-                  type="number"
-                  size="small"
-                  value={item.unit_price}
-                  onChange={(e) =>
-                    updateItem(index, { unit_price: parseFloat(e.target.value) || 0 })
-                  }
-                  inputProps={{ step: "0.01", min: "0" }}
-                  sx={{ width: 110 }}
-                />
-                <Typography sx={{ ml: "auto", fontWeight: 700 }}>
-                  {formatMoney(item.subtotal)}
-                </Typography>
-              </Box>
-            </Paper>
-          );
-        })}
+        {cartSection}
       </DialogContent>
 
-      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 1.5 }}>
-        <ToggleButtonGroup
-          exclusive
-          fullWidth
-          size="small"
-          color="primary"
-          value={formData.payment_method}
-          onChange={(_, value) => value && onChange("payment_method", value as PaymentMethod)}
-        >
-          {PAYMENT_METHODS.map((method) => (
-            <ToggleButton key={method} value={method}>
-              {PAYMENT_METHOD_LABELS[method]}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-
-        <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", mt: 1.5 }}>
-          <Typography variant="body2" color="text.secondary">
-            Total
-          </Typography>
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>
-            {formatMoney(total)}
-          </Typography>
-        </Box>
-
-        {formData.payment_method === "efectivo" && total > 0 && (
-          <Box sx={{ display: "flex", gap: 1.5, mt: 1, alignItems: "center" }}>
-            <TextField
-              label="Monto recibido"
-              type="number"
-              size="small"
-              value={received}
-              onChange={(e) => setReceived(e.target.value)}
-              inputProps={{ step: "0.01", min: "0", inputMode: "decimal" }}
-              sx={{ maxWidth: 170 }}
-            />
-            <Box sx={{ ml: "auto", textAlign: "right" }}>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                Cambio
-              </Typography>
-              <Typography
-                sx={{
-                  fontWeight: 700,
-                  color: change !== null && change < 0 ? "error.main" : "success.main",
-                }}
-              >
-                {change === null
-                  ? "—"
-                  : change < 0
-                    ? `Faltan ${formatMoney(-change)}`
-                    : formatMoney(change)}
-              </Typography>
-            </Box>
-          </Box>
-        )}
+      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
+        {paymentSection}
       </Box>
 
       <DialogActions sx={{ px: { xs: 2, sm: 3 }, pb: 2, pt: 1.5 }}>
@@ -597,11 +697,7 @@ export function SellForm({
           disabled={!items.length || submitting}
           sx={{ flexGrow: { xs: 1, sm: 0 } }}
         >
-          {submitting
-            ? "Guardando…"
-            : isEditing
-              ? "Guardar cambios"
-              : `Cobrar ${formatMoney(total)}`}
+          {submitLabel}
         </Button>
       </DialogActions>
     </Dialog>

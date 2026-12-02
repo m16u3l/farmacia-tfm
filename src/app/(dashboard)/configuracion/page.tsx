@@ -3,16 +3,18 @@
 import { useState, useEffect } from "react";
 import {
   Box,
-  Paper,
+  Card,
   TextField,
+  Typography,
   Button,
   Alert,
   Snackbar,
   CircularProgress,
 } from "@mui/material";
-import SettingsIcon from "@mui/icons-material/SettingsOutlined";
+import TrendingDownIcon from "@mui/icons-material/TrendingDown";
+import EventBusyIcon from "@mui/icons-material/EventBusyOutlined";
+import FactCheckIcon from "@mui/icons-material/FactCheckOutlined";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { fluidFontSize } from "@/utils/fluidType";
 import { ConfiguracionFormData, DEFAULT_THRESHOLDS } from "@/types/configuracion";
 
 export default function ConfiguracionPage() {
@@ -89,81 +91,98 @@ export default function ConfiguracionPage() {
     );
   }
 
+  const settings: {
+    key: keyof ConfiguracionFormData;
+    label: string;
+    help: string;
+    unit: string;
+    icon: React.ReactNode;
+    tone: { bg: string; fg: string };
+    min: number;
+    max?: number;
+  }[] = [
+    {
+      key: "low_stock_threshold",
+      label: "Umbral de bajo stock",
+      help: "Un lote con esta cantidad o menos se marca como stock bajo. Cada producto puede tener su propio umbral desde Productos.",
+      unit: "unidades",
+      icon: <TrendingDownIcon />,
+      tone: { bg: "#FDF1DF", fg: "#8A4B06" },
+      min: 0,
+    },
+    {
+      key: "expiry_alert_days",
+      label: "Días de anticipación para alerta de vencimiento",
+      help: "Los lotes que vencen dentro de estos días aparecen como próximos a vencer. Cada lote puede tener los suyos desde Inventario.",
+      unit: "días",
+      icon: <EventBusyIcon />,
+      tone: { bg: "#FCE8E6", fg: "#A8231A" },
+      min: 0,
+    },
+    {
+      key: "validation_due_day",
+      label: "Día del mes límite para validar el inventario",
+      help: "Cada área se cuenta una vez al mes: el día 1 quedan todas pendientes y pasado este día se marcan fuera de plazo.",
+      unit: "de cada mes",
+      icon: <FactCheckIcon />,
+      tone: { bg: "#E3F1EC", fg: "#0B6B58" },
+      min: 1,
+      max: 28,
+    },
+  ];
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, maxWidth: 600, mx: "auto" }}>
-        <PageHeader
-          title="Configuración del Sistema"
-          subtitle="Parámetros generales de operación"
-          icon={<SettingsIcon />}
-        />
+    <Box sx={{ width: "100%", maxWidth: 820, mx: "auto" }}>
+      <PageHeader
+        title="Configuración"
+        subtitle="Valores por defecto de la farmacia. Cada producto o lote puede tener los suyos."
+      />
 
-        <form onSubmit={handleSubmit}>
-          <TextField
-            fullWidth
-            label="Umbral de bajo stock"
-            type="number"
-            value={form.low_stock_threshold}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, low_stock_threshold: Number(e.target.value) }))
-            }
-            required
-            disabled={saving}
-            helperText="Cantidad disponible igual o menor a esta se considera 'bajo stock'. Valor por defecto: cada producto puede tener su propio umbral desde Productos"
-            sx={{ mb: 3 }}
-            slotProps={{ htmlInput: { min: 0 } }}
-          />
-
-          <TextField
-            fullWidth
-            label="Días de anticipación para alerta de vencimiento"
-            type="number"
-            value={form.expiry_alert_days}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, expiry_alert_days: Number(e.target.value) }))
-            }
-            required
-            disabled={saving}
-            helperText="Lotes que vencen dentro de estos días se consideran 'próximos a vencer'. Valor por defecto: cada lote puede tener sus propios días desde Inventario"
-            sx={{ mb: 3 }}
-            slotProps={{ htmlInput: { min: 0 } }}
-          />
-
-          <TextField
-            fullWidth
-            label="Día del mes límite para validar el inventario"
-            type="number"
-            value={form.validation_due_day}
-            onChange={(e) =>
-              setForm((f) => ({ ...f, validation_due_day: Number(e.target.value) }))
-            }
-            required
-            disabled={saving}
-            helperText="Cada área se cuenta una vez al mes: al día 1 quedan todas pendientes y pasado este día se marcan fuera de plazo (10 = primeros diez días)"
-            sx={{ mb: 3 }}
-            slotProps={{ htmlInput: { min: 1, max: 28 } }}
-          />
-
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={saving}
-            sx={{
-              mt: 2,
-              fontSize: fluidFontSize(0.75, 0.875),
-              width: { xs: '100%', sm: 'auto' }
-            }}
+      <Card component="form" onSubmit={handleSubmit}>
+        {settings.map((setting) => (
+          <Box
+            key={setting.key}
+            sx={{ px: { xs: 2, md: 3 }, py: { xs: 2, md: 2.75 }, borderBottom: "1px solid #EEF2F1", display: "flex", flexWrap: "wrap", alignItems: "center", gap: { xs: 1.5, md: 4 } }}
           >
-            {saving ? "Guardando..." : "Guardar Configuración"}
+            <Box sx={{ flex: "1 1 340px", display: "flex", gap: 1.75 }}>
+              <Box sx={{ width: 40, height: 40, borderRadius: "10px", bgcolor: setting.tone.bg, color: setting.tone.fg, display: { xs: "none", sm: "flex" }, alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                {setting.icon}
+              </Box>
+              <Box>
+                <Typography component="label" htmlFor={`config-${setting.key}`} sx={{ display: "block", fontSize: 15, fontWeight: 700 }}>
+                  {setting.label}
+                </Typography>
+                <Typography sx={{ fontSize: 13, color: "text.secondary", lineHeight: 1.45, mt: 0.5 }}>{setting.help}</Typography>
+              </Box>
+            </Box>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+              <TextField
+                id={`config-${setting.key}`}
+                type="number"
+                value={form[setting.key]}
+                onChange={(e) => setForm((f) => ({ ...f, [setting.key]: Number(e.target.value) }))}
+                required
+                disabled={saving}
+                slotProps={{ htmlInput: { min: setting.min, max: setting.max, inputMode: "numeric", style: { textAlign: "right", fontWeight: 700, fontSize: 18 } } }}
+                sx={{ width: 104 }}
+              />
+              <Typography sx={{ fontSize: 14, color: "text.secondary", minWidth: 80 }}>{setting.unit}</Typography>
+            </Box>
+          </Box>
+        ))}
+        <Box sx={{ px: { xs: 2, md: 3 }, py: 2, display: "flex", justifyContent: "flex-end" }}>
+          <Button type="submit" variant="contained" disabled={saving} sx={{ width: { xs: "100%", sm: "auto" }, px: 3 }}>
+            {saving ? "Guardando..." : "Guardar"}
           </Button>
-        </form>
-      </Paper>
+        </Box>
+      </Card>
 
       <Snackbar
         open={openSnackbar}
         autoHideDuration={6000}
         onClose={() => setOpenSnackbar(false)}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={severity}

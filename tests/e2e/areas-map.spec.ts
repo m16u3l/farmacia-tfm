@@ -175,8 +175,15 @@ test.describe('Mapa de áreas', () => {
     const card = page.locator(`[data-area-id="${area.area_id}"]`);
     await expect(card).toBeVisible();
 
-    await card.getByRole('button', { name: `Eliminar ${area.name}` }).click();
-    await page.getByRole('button', { name: 'Eliminar' }).click();
+    if (test.info().project.name.startsWith('Mobile')) {
+      // En el teléfono las acciones viven en el panel que abre la tarjeta.
+      await card.click();
+      await page.getByRole('button', { name: 'Eliminar', exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Eliminar' }).click();
+    } else {
+      await card.getByRole('button', { name: `Eliminar ${area.name}` }).click();
+      await page.getByRole('button', { name: 'Eliminar' }).click();
+    }
 
     // El mensaje debe decir cuánto hay, no un genérico "tiene inventario".
     await expect(page.getByText(/todavía tiene \d+ lote/)).toBeVisible();

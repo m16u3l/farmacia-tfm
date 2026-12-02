@@ -5,7 +5,7 @@ import {
   Button,
   IconButton,
   Typography,
-  Paper,
+  Card,
   Skeleton,
   Snackbar,
   Alert,
@@ -16,14 +16,13 @@ import { DataGrid, GridColDef, GridRenderCellParams } from "@mui/x-data-grid";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
-import BadgeIcon from "@mui/icons-material/BadgeOutlined";
 import { EmployeeForm } from "@/components/employees/EmployeeForm";
 import { Employee, EmployeeFormData } from "@/types/employee";
 import { useEmployees } from "@/hooks/useEmployees";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { useConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GridEmptyState } from "@/components/common/GridEmptyState";
-import { fluidFontSize } from "@/utils/fluidType";
+import { MobileRecordList } from "@/components/common/MobileRecordList";
 
 function LoadingState() {
   return (
@@ -170,43 +169,52 @@ export default function EmployeesPage() {
     );
   }
 
+  const openCreate = () => {
+    resetForm();
+    setOpenDialog(true);
+  };
+
   return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 }, mb: 4 }}>
-        <PageHeader
-          title="Empleados"
-          subtitle="Personal que atiende la farmacia"
-          icon={<BadgeIcon />}
-          action={
-            <Button
-              variant="contained"
-              startIcon={<AddIcon />}
-              onClick={() => {
-                resetForm();
-                setOpenDialog(true);
-              }}
-              sx={{
-                fontSize: fluidFontSize(0.75, 0.875),
-                width: { xs: "100%", sm: "auto" },
-              }}
-            >
-              Nuevo empleado
-            </Button>
-          }
+    <Box sx={{ width: "100%" }}>
+      <PageHeader
+        title="Empleados"
+        subtitle={`${employees.length} personas en la ficha de personal`}
+        action={
+          <Button variant="contained" startIcon={<AddIcon />} onClick={openCreate}>
+            Nuevo empleado
+          </Button>
+        }
+      />
+      <Alert severity="info" sx={{ mb: 2, mt: -1 }}>
+        Un <b>empleado</b> es la ficha de RR.HH. de la persona (no da acceso al sistema).
+        Si además necesita iniciar sesión, crea o edita su cuenta en{" "}
+        <b>Usuarios</b> y vincúlala a este empleado desde ahí.
+      </Alert>
+      {isMobile ? (
+        <MobileRecordList
+          label="Empleados"
+          editLabel="Editar empleado"
+          deleteLabel="Eliminar empleado"
+          emptyMessage="No hay empleados registrados todavía"
+          emptyActionLabel="Nuevo empleado"
+          onEmptyAction={openCreate}
+          items={employees.map((e) => ({
+            id: e.employee_id,
+            primary: `${e.first_name} ${e.last_name}`,
+            secondary: [e.role, e.phone || e.email].filter(Boolean).join(" · "),
+            onEdit: () => handleEdit(e),
+            onDelete: () => handleDelete(e.employee_id),
+          }))}
         />
-        <Alert severity="info" sx={{ mb: 2 }}>
-          Un <b>empleado</b> es la ficha de RR.HH. de la persona (no da acceso al sistema).
-          Si además necesita iniciar sesión, crea o edita su cuenta en{" "}
-          <b>Usuarios</b> y vincúlala a este empleado desde ahí.
-        </Alert>
-        <Box sx={{ width: "100%", overflowX: "auto" }}>
+      ) : (
+        <Card sx={{ overflowX: "auto" }}>
           <DataGrid
             slots={{
               noRowsOverlay: () => (
                 <GridEmptyState
                   message="No hay empleados registrados todavía"
                   actionLabel="Nuevo empleado"
-                  onAction={() => { resetForm(); setOpenDialog(true); }}
+                  onAction={openCreate}
                 />
               ),
             }}
@@ -215,32 +223,17 @@ export default function EmployeesPage() {
             getRowId={(row) => row.employee_id}
             loading={loading}
             autoHeight
-            pageSizeOptions={[5, 10, 25]}
+            pageSizeOptions={[10, 25, 50]}
             disableRowSelectionOnClick
-            columnVisibilityModel={
-              isMobile
-                ? { employee_id: false, email: false, phone: false, position: false, status: false }
-                : {}
-            }
+            columnVisibilityModel={{ employee_id: false }}
             sx={{
               "& .MuiDataGrid-cell:focus": { outline: "none" },
-              "& .MuiDataGrid-columnHeader": {
-                backgroundColor: (theme) => theme.palette.primary.light,
-                color: "white",
-                fontSize: fluidFontSize(0.75, 0.875),
-              },
-              "& .MuiDataGrid-row:nth-of-type(even)": {
-                backgroundColor: (theme) => theme.palette.action.hover,
-              },
               "& .MuiDataGrid-overlay": { backgroundColor: "transparent" },
               "--DataGrid-overlayHeight": "220px",
-              "& .MuiDataGrid-cell": {
-                padding: { xs: '4px', sm: '8px' },
-              },
             }}
           />
-        </Box>
-      </Paper>
+        </Card>
+      )}
 
       {confirmDialog}
 
@@ -258,6 +251,7 @@ export default function EmployeesPage() {
         autoHideDuration={6000}
         onClose={() => setSnackbar({ ...snackbar, open: false })}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        sx={{ bottom: { xs: 88, md: 24 } }}
       >
         <Alert
           severity={snackbar.severity}
@@ -284,21 +278,7 @@ function useEmployeesColumns({
     { field: "last_name", headerName: "Apellido", flex: 1.5, minWidth: 120 },
     { field: "email", headerName: "Email", flex: 2, minWidth: 160 },
     { field: "phone", headerName: "Teléfono", flex: 1.5, minWidth: 120 },
-    { field: "position", headerName: "Cargo", flex: 1.5, minWidth: 120 },
-    {
-      field: "status",
-      headerName: "Estado",
-      flex: 1,
-      minWidth: 80,
-      renderCell: (params: GridRenderCellParams) => (
-        <Typography 
-          color={params.value ? "error.main" : "success.main"}
-          sx={{ fontSize: fluidFontSize(0.75, 0.875) }}
-        >
-          {params.value ? "Inactivo": "Activo"}
-        </Typography>
-      ),
-    },
+    { field: "role", headerName: "Cargo", flex: 1.5, minWidth: 120 },
     {
       field: "actions",
       headerName: "Acciones",

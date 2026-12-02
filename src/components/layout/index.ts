@@ -1,4 +1,4 @@
 export { Sidebar } from './Sidebar';
-export { MobileAppBar } from './MobileAppBar';
+export { MobileTabBar } from './MobileTabBar';
 export { ResponsiveLayout } from './ResponsiveLayout';
 export { PageHeader } from './PageHeader';

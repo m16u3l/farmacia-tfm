@@ -34,7 +34,7 @@ export async function middleware(request: NextRequest) {
   }
 
   if (isApi) {
-    if (!roleCanAccessApi(session.role, pathname)) {
+    if (!roleCanAccessApi(session.role, pathname, request.method)) {
       return NextResponse.json(
         { error: "No tiene permiso para acceder a este recurso" },
         { status: 403 }

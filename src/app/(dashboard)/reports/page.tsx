@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   Box,
   Typography,
-  Paper,
   Tabs,
   Tab,
   Table,
@@ -15,14 +14,13 @@ import {
   TableRow,
   Button,
   TextField,
-  Grid,
   Card,
-  CardContent,
   Alert,
 } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
-import AssessmentIcon from "@mui/icons-material/AssessmentOutlined";
+import moment from "moment";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { formatMoney } from "@/utils/money";
 import { TopProductsTab } from "./_components/TopProductsTab";
 
 interface TabPanelProps {
@@ -42,10 +40,24 @@ function TabPanel(props: TabPanelProps) {
       aria-labelledby={`report-tab-${index}`}
       {...other}
     >
-      {value === index && <Box sx={{ py: 3 }}>{children}</Box>}
+      {value === index && <Box sx={{ py: 2.5 }}>{children}</Box>}
     </div>
   );
 }
+
+function StatCard({ label, value, highlight }: { label: string; value: React.ReactNode; highlight?: boolean }) {
+  return (
+    <Card sx={{ p: 2, bgcolor: highlight ? "primary.main" : "background.paper", color: highlight ? "#FFFFFF" : "text.primary", borderColor: highlight ? "primary.main" : undefined }}>
+      <Typography sx={{ fontSize: 13, color: highlight ? "#D5EFE7" : "text.secondary" }}>{label}</Typography>
+      <Typography sx={{ fontFamily: "var(--font-manrope)", fontSize: 24, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>
+        {value}
+      </Typography>
+    </Card>
+  );
+}
+
+const statGridSx = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 1.5, mb: 2.5 } as const;
+const toolbarSx = { mb: 2.5, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 1.5 } as const;
 
 interface DailySales {
   date: string;
@@ -205,200 +217,158 @@ export default function ReportsPage() {
     a.click();
   };
 
-  return (
-    <Box sx={{ width: "100%", height: "100%" }}>
-      <Paper sx={{ p: { xs: 2, sm: 3 } }}>
-        <PageHeader
-          title="Reportes"
-          subtitle="Desempeño de ventas y productos más vendidos"
-          icon={<AssessmentIcon />}
-        />
 
-        <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
-          <Tabs
-            value={tabValue}
-            onChange={(_, newValue) => setTabValue(newValue)}
-            variant="scrollable"
-            scrollButtons="auto"
-          >
-            <Tab label="Reporte Diario de Ventas" />
-            <Tab label="Reporte Mensual de Ventas" />
-            <Tab label="Productos Más Vendidos" />
-          </Tabs>
+  const selectedMonthSales = selectedMonth ? visibleMonthlySales[0] ?? null : null;
+  // Barras por día del mes elegido, a partir del historial diario ya cargado.
+  const monthDays = selectedMonth
+    ? dailySales
+        .filter((d) => moment(d.date).format("YYYY-MM") === selectedMonth)
+        .sort((a, b) => a.date.localeCompare(b.date))
+    : [];
+  const monthDayMax = Math.max(1, ...monthDays.map((d) => Number(d.total_amount)));
+
+  return (
+    <Box sx={{ width: "100%" }}>
+      <PageHeader title="Reportes" subtitle="Desempeño de ventas y productos más vendidos" />
+
+      <Tabs
+        value={tabValue}
+        onChange={(_, newValue) => setTabValue(newValue)}
+        variant="scrollable"
+        scrollButtons={false}
+        aria-label="Tipo de reporte"
+        sx={{ mt: -1 }}
+      >
+        <Tab label="Diario" />
+        <Tab label="Mensual" />
+        <Tab label="Más vendidos" />
+      </Tabs>
+
+      {/* TAB 1: Reporte Diario de Ventas */}
+      <TabPanel value={tabValue} index={0}>
+        <Box sx={toolbarSx}>
+          <TextField
+            type="date"
+            label="Seleccionar Fecha"
+            value={selectedDate}
+            onChange={(e) => setSelectedDate(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExportDailySales}>
+            Exportar CSV
+          </Button>
         </Box>
 
-        {/* TAB 1: Reporte Diario de Ventas */}
-        <TabPanel value={tabValue} index={0}>
-          <Box
-            sx={{
-              mb: 3,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 2,
-            }}
-          >
-            <TextField
-              type="date"
-              label="Seleccionar Fecha"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-            <Button
-              variant="contained"
-              startIcon={<DownloadIcon />}
-              onClick={handleExportDailySales}
-            >
-              Exportar CSV
-            </Button>
+        {selectedDaySales ? (
+          <Box sx={statGridSx}>
+            <StatCard label="Ventas" value={selectedDaySales.total_sales} />
+            <StatCard label="Monto total" value={formatMoney(selectedDaySales.total_amount)} highlight />
+            <StatCard label="Productos vendidos" value={selectedDaySales.products_sold} />
           </Box>
+        ) : (
+          <Alert severity="info" sx={{ mb: 2.5 }}>
+            No hay ventas registradas para esta fecha.
+          </Alert>
+        )}
 
-          {selectedDaySales ? (
-            <Grid container spacing={2} sx={{ mb: 3 }}>
-              <Grid item xs={12} sm={4}>
-                <Card>
-                  <CardContent>
-                    <Typography color="textSecondary" gutterBottom>
-                      Total Ventas
-                    </Typography>
-                    <Typography variant="h4">
-                      {selectedDaySales.total_sales}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <Card>
-                  <CardContent>
-                    <Typography color="textSecondary" gutterBottom>
-                      Monto Total
-                    </Typography>
-                    <Typography variant="h4" color="primary">
-                      ${selectedDaySales.total_amount}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                <Card>
-                  <CardContent>
-                    <Typography color="textSecondary" gutterBottom>
-                      Productos Vendidos
-                    </Typography>
-                    <Typography variant="h4">
-                      {selectedDaySales.products_sold}
-                    </Typography>
-                  </CardContent>
-                </Card>
-              </Grid>
-            </Grid>
-          ) : (
-            <Alert severity="info" sx={{ mb: 3 }}>
-              No hay ventas registradas para esta fecha.
-            </Alert>
-          )}
-
-          <Typography variant="h6" sx={{ mt: 4, mb: 2 }}>
-            Historial de Ventas Diarias
+        <Card sx={{ overflowX: "auto" }}>
+          <Typography variant="h6" component="h2" sx={{ px: 2, pt: 2, pb: 1 }}>
+            Historial de ventas diarias
           </Typography>
           <TableContainer>
-            <Table>
+            <Table sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Fecha
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Total Ventas
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Monto Total
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Productos Vendidos
-                  </TableCell>
+                  <TableCell>Fecha</TableCell>
+                  <TableCell align="right">Ventas</TableCell>
+                  <TableCell align="right">Monto</TableCell>
+                  <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>Productos</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {dailySales.map((sale, index) => (
-                  <TableRow
-                    key={index}
-                    sx={{ "&:nth-of-type(even)": { bgcolor: "action.hover" } }}
-                  >
-                    <TableCell>
-                      {formatDate(sale.date)}
-                    </TableCell>
-                    <TableCell>{sale.total_sales}</TableCell>
-                    <TableCell>
-                      <Typography color="primary" fontWeight="bold">
-                        ${sale.total_amount}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{sale.products_sold}</TableCell>
+                {dailySales.map((sale) => (
+                  <TableRow key={sale.date} hover>
+                    <TableCell>{formatDate(sale.date)}</TableCell>
+                    <TableCell align="right">{sale.total_sales}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>{formatMoney(sale.total_amount)}</TableCell>
+                    <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>{sale.products_sold}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           </TableContainer>
-        </TabPanel>
+        </Card>
+      </TabPanel>
 
-        {/* TAB 2: Reporte Mensual de Ventas */}
-        <TabPanel value={tabValue} index={1}>
-          <Box
-            sx={{
-              mb: 3,
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 2,
-            }}
-          >
-            <TextField
-              type="month"
-              label="Seleccionar Mes"
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
-            <Button
-              variant="contained"
-              startIcon={<DownloadIcon />}
-              onClick={handleExportMonthlySales}
-            >
-              Exportar CSV
-            </Button>
+      {/* TAB 2: Reporte Mensual de Ventas */}
+      <TabPanel value={tabValue} index={1}>
+        <Box sx={toolbarSx}>
+          <TextField
+            type="month"
+            label="Seleccionar Mes"
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          />
+          <Button variant="outlined" startIcon={<DownloadIcon />} onClick={handleExportMonthlySales}>
+            Exportar CSV
+          </Button>
+        </Box>
+
+        {selectedMonthSales && (
+          <Box sx={statGridSx}>
+            <StatCard label="Ventas" value={selectedMonthSales.total_sales} />
+            <StatCard label="Monto total" value={formatMoney(selectedMonthSales.total_amount)} />
+            <StatCard label="Productos vendidos" value={selectedMonthSales.products_sold} />
+            {hasProfit && (
+              <>
+                <StatCard label="Costo de productos" value={formatMoney(selectedMonthSales.total_cost ?? 0)} />
+                <StatCard label="Gastos" value={formatMoney(selectedMonthSales.total_expenses ?? 0)} />
+                <StatCard label="Ganancia neta" value={formatMoney(selectedMonthSales.net_profit ?? 0)} highlight />
+              </>
+            )}
           </Box>
+        )}
 
+        {monthDays.length > 0 && (
+          <Card sx={{ p: 2.5, mb: 2.5, display: { xs: "none", sm: "block" } }}>
+            <Typography variant="h6" component="h2" sx={{ mb: 2, "&::first-letter": { textTransform: "uppercase" } }}>
+              Ventas por día · {formatMonthLabel(selectedMonth)}
+            </Typography>
+            <Box
+              role="img"
+              aria-label={`Monto vendido por día: ${monthDays.map((d) => `${moment(d.date).format("D")}: ${formatMoney(d.total_amount)}`).join(", ")}`}
+              sx={{ height: 200, display: "flex", alignItems: "flex-end", gap: 0.75, borderBottom: "1px solid", borderColor: "divider" }}
+            >
+              {monthDays.map((d) => (
+                <Box
+                  key={d.date}
+                  title={`${formatDate(d.date)}: ${formatMoney(d.total_amount)}`}
+                  sx={{ flex: 1, maxWidth: 32, height: `${(Number(d.total_amount) / monthDayMax) * 100}%`, minHeight: 2, bgcolor: "#9CCFC0", borderRadius: "4px 4px 0 0" }}
+                />
+              ))}
+            </Box>
+            <Box sx={{ display: "flex", justifyContent: "space-between", mt: 0.75, fontSize: 12, color: "text.secondary" }}>
+              <span>{moment(monthDays[0].date).format("D MMM")}</span>
+              <span>{moment(monthDays[monthDays.length - 1].date).format("D MMM")}</span>
+            </Box>
+          </Card>
+        )}
+
+        <Card sx={{ overflowX: "auto" }}>
           <TableContainer>
-            <Table>
+            <Table sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
               <TableHead>
                 <TableRow>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Mes
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Total Ventas
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Monto Total
-                  </TableCell>
-                  <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                    Productos Vendidos
-                  </TableCell>
+                  <TableCell>Mes</TableCell>
+                  <TableCell align="right">Ventas</TableCell>
+                  <TableCell align="right">Monto</TableCell>
+                  <TableCell align="right">Productos</TableCell>
                   {hasProfit && (
                     <>
-                      <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                        Costo Productos
-                      </TableCell>
-                      <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                        Gastos
-                      </TableCell>
-                      <TableCell sx={{ bgcolor: "primary.light", color: "white", fontWeight: "bold" }}>
-                        Ganancia Neta
-                      </TableCell>
+                      <TableCell align="right">Costo</TableCell>
+                      <TableCell align="right">Gastos</TableCell>
+                      <TableCell align="right">Ganancia neta</TableCell>
                     </>
                   )}
                 </TableRow>
@@ -413,32 +383,21 @@ export default function ReportsPage() {
                     </TableCell>
                   </TableRow>
                 )}
-                {visibleMonthlySales.map((sale, index) => (
-                  <TableRow
-                    key={index}
-                    sx={{ "&:nth-of-type(even)": { bgcolor: "action.hover" } }}
-                  >
-                    <TableCell sx={{ textTransform: "capitalize" }}>
-                      {formatMonthLabel(sale.month)}
-                    </TableCell>
-                    <TableCell>{sale.total_sales}</TableCell>
-                    <TableCell>
-                      <Typography color="primary" fontWeight="bold">
-                        ${sale.total_amount}
-                      </Typography>
-                    </TableCell>
-                    <TableCell>{sale.products_sold}</TableCell>
+                {visibleMonthlySales.map((sale) => (
+                  <TableRow key={sale.month} hover>
+                    <TableCell sx={{ textTransform: "capitalize" }}>{formatMonthLabel(sale.month)}</TableCell>
+                    <TableCell align="right">{sale.total_sales}</TableCell>
+                    <TableCell align="right" sx={{ fontWeight: 700 }}>{formatMoney(sale.total_amount)}</TableCell>
+                    <TableCell align="right">{sale.products_sold}</TableCell>
                     {hasProfit && (
                       <>
-                        <TableCell>${sale.total_cost}</TableCell>
-                        <TableCell>${sale.total_expenses}</TableCell>
-                        <TableCell>
-                          <Typography
-                            fontWeight="bold"
-                            color={Number(sale.net_profit) >= 0 ? "success.main" : "error.main"}
-                          >
-                            ${sale.net_profit}
-                          </Typography>
+                        <TableCell align="right">{formatMoney(sale.total_cost ?? 0)}</TableCell>
+                        <TableCell align="right">{formatMoney(sale.total_expenses ?? 0)}</TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{ fontWeight: 700, color: Number(sale.net_profit) >= 0 ? "success.main" : "error.main" }}
+                        >
+                          {formatMoney(sale.net_profit ?? 0)}
                         </TableCell>
                       </>
                     )}
@@ -447,13 +406,13 @@ export default function ReportsPage() {
               </TableBody>
             </Table>
           </TableContainer>
-        </TabPanel>
+        </Card>
+      </TabPanel>
 
-        {/* TAB 3: Productos Más Vendidos */}
-        <TabPanel value={tabValue} index={2}>
-          <TopProductsTab />
-        </TabPanel>
-      </Paper>
+      {/* TAB 3: Productos Más Vendidos */}
+      <TabPanel value={tabValue} index={2}>
+        <TopProductsTab />
+      </TabPanel>
     </Box>
   );
 }

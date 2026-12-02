@@ -50,7 +50,7 @@ export function ProductForm({
     <Dialog fullScreen={fullScreen} open={open} onClose={onClose} maxWidth="sm" fullWidth>
       <form onSubmit={handleSubmit}>
         <DialogTitle>
-          {isEditing ? "Editar Producto" : "Nuevo Producto"}
+          {isEditing ? "Editar producto" : "Nuevo producto"}
         </DialogTitle>
         <DialogContent>
           <Grid container spacing={2} sx={{ mt: 0.5 }}>

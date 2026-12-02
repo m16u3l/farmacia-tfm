@@ -78,11 +78,18 @@ test.describe('Cierre de caja', () => {
     await expect(page.getByText('Cajero BioFarm').first()).toBeVisible();
 
     await page.goto('/cash-register-closures');
-    const cajeroRow = page.getByRole('row').filter({ hasText: 'Cajero BioFarm' }).first();
+    // Escritorio: tabla (row); móvil: tarjetas en lista (listitem).
+    const itemRole = test.info().project.name.startsWith('Mobile') ? 'listitem' : 'row';
+    const cajeroRow = page
+      .getByRole(itemRole)
+      .filter({ hasText: 'Cajero BioFarm' })
+      .filter({ has: page.getByRole('button', { name: 'Anular' }) })
+      .first();
     await expect(cajeroRow).toBeVisible();
 
-    page.once('dialog', (dialog) => dialog.accept());
     await cajeroRow.getByRole('button', { name: 'Anular' }).click();
+    // La confirmación es un diálogo de la app (useConfirmDialog), no window.confirm.
+    await page.getByRole('dialog').getByRole('button', { name: 'Anular' }).click();
     await expect(page.getByText('Cierre de caja anulado')).toBeVisible();
   });
 });
