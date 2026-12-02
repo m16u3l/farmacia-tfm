@@ -29,7 +29,7 @@ import RemoveIcon from "@mui/icons-material/Remove";
 import CloseIcon from "@mui/icons-material/Close";
 import QrCodeScannerIcon from "@mui/icons-material/QrCodeScanner";
 import { MOBILE_TAB_BAR_HEIGHT } from "@/components/layout/MobileTabBar";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 
 // Normaliza para comparar nombres sin distinguir may/min ni acentos
 const normalizeName = (value: string) =>
@@ -96,6 +96,13 @@ export function SellForm({
   const [stockMsg, setStockMsg] = useState<string | null>(null);
   const [received, setReceived] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // No usar autoFocus: el navegador enfoca el input antes de que React enganche
+  // sus eventos, el Autocomplete no se entera del foco y borra cada tecla.
+  useEffect(() => {
+    if (inline) searchInputRef.current?.focus();
+  }, [inline]);
 
   useEffect(() => {
     const fetchInventory = async () => {
@@ -351,7 +358,7 @@ export function SellForm({
               {...params}
               label="Producto (nombre, código de barras o principio activo)"
               size={inline ? "medium" : "small"}
-              autoFocus={inline}
+              inputRef={searchInputRef}
               InputProps={{
                 ...params.InputProps,
                 startAdornment: inline ? (
